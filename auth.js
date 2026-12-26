@@ -7,7 +7,7 @@ const db = JSON.parse(fs.readFileSync(fs.existsSync(DB) ? DB : path.join(__dirna
 const save = () => { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); };
 const pending = new Map(), sessions = new Map(), hits = new Map();
 const CLIENT_ID = process.env.DISCORD_CLIENT_ID || "1586303060932829349";
-const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
+const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET "mWOmN9DLQVZT6J73cz1ZxZc6EAwqBjOt";
 const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI || "https://auronyxbeta.onrender.com/";
 const API = "https://discord.com/api/v10";
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };

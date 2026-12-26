@@ -7,7 +7,7 @@ const db = JSON.parse(fs.readFileSync(fs.existsSync(DB) ? DB : path.join(__dirna
 const save = () => { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); };
 const pending = new Map(), sessions = new Map(), hits = new Map();
 const CLIENT_ID = process.env.ROBLOX_CLIENT_ID || "4840370516346878585";
-const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET || ""; // paste your NEW secret between the quotes; never put this file on public GitHub
+const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET || "RBX-Aoos6K41YUO8zWq2TVpuDXlEAOFnWzwVuBUylUaHjyNesvm-fIk5V3bq4jx72yOd"; // paste your NEW secret between the quotes; never put this file on public GitHub
 const REDIRECT_URI = process.env.ROBLOX_REDIRECT_URI || "http://localhost:3000/"; // must match the one registered on Roblox exactly
 const OAUTH = "https://apis.roblox.com/oauth/v1";
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };

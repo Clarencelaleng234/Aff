@@ -1,0 +1,141 @@
+// Sign in with Discord (OAuth 2.0), server-member whitelist, and the shared games/scripts library.
+const fs = require("fs"), path = require("path"), crypto = require("crypto");
+const GUILD_ID = process.env.DISCORD_GUILD_ID || "1586301206052081818"; // your Discord server's ID
+const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID; // members with this role are admins
+const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
+const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
+const db = { users: {}, keys: {}, places: [], scripts: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
+const save = () => { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); };
+const pending = new Map(), sessions = new Map(), hits = new Map();
+const CLIENT_ID = process.env.DISCORD_CLIENT_ID || "1586303060932829349";
+const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
+const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI || "https://auronyxbeta.onrender.com/";
+const API = "https://discord.com/api/v10";
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+
+async function discord(url, options = {}) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) }).catch(() => null);
+  if (res?.status === 404) return null; // not a member of the server
+  if (res && (res.status === 401 || (options.method === "POST" && res.status === 400)))
+    fail(401, "Discord sign-in failed. Start again.");
+  if (!res || !res.ok) fail(502, "Discord is not answering. Try again in a minute.");
+  return res.json();
+}
+async function membership(accessToken) {
+  const member = await discord(`${API}/users/@me/guilds/${GUILD_ID}/member`, { headers: { authorization: `Bearer ${accessToken}` } });
+  if (!member) return null;
+  const admin = !!ADMIN_ROLE_ID && member.roles.includes(ADMIN_ROLE_ID);
+  return { member, admin, role: admin ? "Admin" : "Member" };
+}
+function readBody(req) {
+  if (!String(req.headers["content-type"]).startsWith("application/json")) fail(415, "Send JSON.");
+  return new Promise((ok, no) => {
+    let s = "";
+    req.on("data", (c) => { s += c; if (s.length > 60000) { req.destroy(); no(new Error("Too large")); } });
+    req.on("end", () => { try { ok(JSON.parse(s || "{}") || {}); } catch { no(Object.assign(new Error("Bad JSON."), { status: 400 })); } });
+  });
+}
+const token = () => crypto.randomBytes(24).toString("hex");
+const cookie = (req, name) => new RegExp(`(?:^|; )${name}=([a-f0-9]+)`).exec(req.headers.cookie || "")?.[1];
+const sid = (req) => cookie(req, "au");
+const setCookie = (req, res, name, value, age) => res.setHeader("set-cookie",
+  `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${req.headers["x-forwarded-proto"] === "https" ? "; Secure" : ""}`);
+
+async function session(req) {
+  const s = sessions.get(sid(req));
+  if (!s || s.expires < Date.now()) fail(401, "Sign in first.");
+  if (db.users[s.id]?.paused) fail(403, "An admin paused your access.");
+  if (Date.now() - s.checked > 60000) { // leaving the group or losing a rank takes effect quickly
+    const found = await membership(s.accessToken);
+    if (!found) { sessions.delete(sid(req)); fail(403, "You are no longer in the server."); }
+    Object.assign(s, { role: found.role, admin: found.admin, checked: Date.now() });
+  }
+  return s;
+}
+function me(s) {
+  const u = db.users[s.id];
+  return { username: s.username, displayName: u.displayName, role: s.role, admin: s.admin, discordId: s.id,
+    avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${s.id}/${u.avatar}.png?size=128` : null,
+    roblox: u.roblox || null, key: db.keys[s.id] || null };
+}
+function issueKey(userId) { // replaces any earlier key for this member
+  const part = () => crypto.randomBytes(3).toString("hex").toUpperCase();
+  db.keys[userId] = `AU-${part()}-${part()}-${part()}`;
+  save();
+  return db.keys[userId];
+}
+
+async function handle(req, res, url) {
+  const p = url.pathname, m = req.method;
+  if (p === "/api/login/start" && m === "POST") {
+    const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",")[0], h = hits.get(ip);
+    if (h && h.reset > Date.now()) { if (++h.n > 20) fail(429, "Too many tries. Wait 10 minutes."); }
+    else hits.set(ip, { n: 1, reset: Date.now() + 600000 });
+    if (!CLIENT_ID || !CLIENT_SECRET || !GUILD_ID) fail(500, "Discord sign-in is not set up.");
+    const state = token();
+    for (const [k, v] of pending) if (v.expires < Date.now()) pending.delete(k);
+    pending.set(state, { expires: Date.now() + 600000 });
+    setCookie(req, res, "rs", state, 600); // ties this sign-in to this browser
+    const query = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT_URI,
+      scope: "identify guilds.members.read connections", response_type: "code", state });
+    return { url: `https://discord.com/oauth2/authorize?${query}` };
+  }
+  if (p === "/api/login/verify" && m === "POST") {
+    const { code, state } = await readBody(req), t = pending.get(state);
+    if (!t || t.expires < Date.now() || state !== cookie(req, "rs")) fail(400, "That sign-in expired. Start again.");
+    pending.delete(state); // one use only
+    const { access_token } = await discord(`${API}/oauth2/token`, { method: "POST",
+      body: new URLSearchParams({ grant_type: "authorization_code", code: String(code), redirect_uri: REDIRECT_URI,
+        client_id: CLIENT_ID, client_secret: CLIENT_SECRET }) });
+    const found = await membership(access_token);
+    if (!found) fail(403, "Not whitelisted. Join the Discord server first, then try again.");
+    const { user, nick } = found.member, { role, admin } = found;
+    const u = (db.users[user.id] ||= { displayName: nick || user.global_name || user.username, paused: false });
+    const links = await discord(`${API}/users/@me/connections`, { headers: { authorization: `Bearer ${access_token}` } });
+    const linked = (links || []).find((c) => c.type === "roblox" && c.verified);
+    u.roblox = linked ? { id: linked.id, name: linked.name } : null;
+    u.avatar = user.avatar || null;
+    u.username = user.username; u.role = role; u.admin = admin; save();
+    if (u.paused) fail(403, "An admin paused your access.");
+    const s = { id: user.id, username: user.username, role, admin, accessToken: access_token, checked: Date.now(), expires: Date.now() + 86400000 };
+    const id = token(); sessions.set(id, s);
+    setCookie(req, res, "au", id, 86400);
+    return me(s);
+  }
+  if (p === "/api/logout" && m === "POST") { sessions.delete(sid(req)); return { ok: true }; }
+
+  const s = await session(req); // everything below needs a signed-in group member
+  const admin = () => s.admin || fail(403, "Admins only.");
+  if (p === "/api/me") return me(s);
+  if (p === "/api/library") return { places: db.places, scripts: db.scripts };
+  if (p === "/api/name" && m === "POST") {
+    db.users[s.id].displayName = String((await readBody(req)).name || "").trim().slice(0, 20) || s.username; save(); return me(s);
+  }
+  if (p === "/api/places" && (m === "POST" || m === "DELETE")) {
+    admin(); const id = String((await readBody(req)).id);
+    if (!/^\d{1,19}$/.test(id)) fail(400, "Invalid Place ID.");
+    db.places = db.places.filter((x) => x !== id); if (m === "POST") db.places.push(id); save(); return { ok: true };
+  }
+  if (p === "/api/scripts" && (m === "POST" || m === "DELETE")) {
+    admin(); const b = await readBody(req), n = String(b.n || "").trim().slice(0, 40);
+    if (m === "POST") {
+      const code = String(b.s || "").slice(0, 20000);
+      if (!n || !code.trim()) fail(400, "Add a name and the script.");
+      if (db.scripts.some((x) => x.n === n)) fail(400, "That name is taken.");
+      db.scripts.push({ n, c: String(b.c || "").trim().slice(0, 20) || "General", d: String(b.d || "").slice(0, 120), s: code });
+    } else db.scripts = db.scripts.filter((x) => x.n !== n);
+    save(); return { ok: true };
+  }
+  if (p === "/api/users") {
+    admin();
+    if (m === "POST") {
+      const b = await readBody(req), u = db.users[b.id];
+      if (!u || u.admin) fail(400, "Admins cannot be paused.");
+      u.paused = !!b.paused; save();
+    }
+    return { users: Object.entries(db.users).map(([id, u]) => ({ id, ...u })) };
+  }
+  if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
+  fail(404, "Not found.");
+}
+module.exports = { handle, issueKey };

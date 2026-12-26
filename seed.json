@@ -1,0 +1,42 @@
+{
+ "users": {},
+ "places": [],
+ "scripts": [
+  {
+   "n": "Hello World",
+   "c": "Basics",
+   "d": "Prints a message to the output.",
+   "s": "print(\"Hello from AU V3\")"
+  },
+  {
+   "n": "Spawn a Part",
+   "c": "Building",
+   "d": "Creates an anchored gold block in the workspace.",
+   "s": "local part = Instance.new(\"Part\")\npart.Size = Vector3.new(4, 4, 4)\npart.Position = Vector3.new(0, 10, 0)\npart.Color = Color3.fromRGB(255, 214, 130)\npart.Anchored = true\npart.Parent = workspace"
+  },
+  {
+   "n": "Day and Night Cycle",
+   "c": "World",
+   "d": "Moves the clock forward continuously.",
+   "s": "local Lighting = game:GetService(\"Lighting\")\n\nwhile true do\n    Lighting.ClockTime += 0.05\n    task.wait(0.1)\nend"
+  },
+  {
+   "n": "Player Welcome",
+   "c": "Players",
+   "d": "Greets each player who joins.",
+   "s": "local Players = game:GetService(\"Players\")\n\nPlayers.PlayerAdded:Connect(function(player)\n    print(\"Welcome, \" .. player.Name)\nend)"
+  },
+  {
+   "n": "Coin Leaderboard",
+   "c": "Players",
+   "d": "Adds a Coins value to the leaderboard.",
+   "s": "local Players = game:GetService(\"Players\")\n\nPlayers.PlayerAdded:Connect(function(player)\n    local stats = Instance.new(\"Folder\")\n    stats.Name = \"leaderstats\"\n    stats.Parent = player\n\n    local coins = Instance.new(\"IntValue\")\n    coins.Name = \"Coins\"\n    coins.Parent = stats\nend)"
+  },
+  {
+   "n": "Color Fade Part",
+   "c": "Building",
+   "d": "Cycles a part through colors.",
+   "s": "local part = workspace:WaitForChild(\"Part\")\n\nlocal hue = 0\nwhile part.Parent do\n    hue = (hue + 0.01) % 1\n    part.Color = Color3.fromHSV(hue, 0.7, 1)\n    task.wait(0.05)\nend"
+  }
+ ]
+}

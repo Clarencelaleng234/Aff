@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title>
+<style>body{font-family:sans-serif;text-align:center;padding:60px 20px;background:#111;color:#eee}button{font-size:18px;padding:14px 24px;border:0;border-radius:8px;cursor:pointer}</style>
+<button id="btn">Sign in with Discord</button>
+<p id="msg"></p>
+<script>
+const say = (t) => msg.textContent = t;
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || j.message || "Something went wrong.");
+  return j;
+}
+const signedIn = (u) => { btn.hidden = true; say(`Welcome ${u.displayName} (${u.role})`); };
+btn.onclick = () => api("/api/login/start", {}).then((j) => location.href = j.url).catch((e) => say(e.message));
+
+const q = new URLSearchParams(location.search);
+if (q.has("state")) {
+  history.replaceState(null, "", location.pathname);
+  if (q.has("code")) api("/api/login/verify", { code: q.get("code"), state: q.get("state") }).then(signedIn).catch((e) => say(e.message));
+  else say("Sign-in was cancelled.");
+} else api("/api/me").then(signedIn).catch(() => {});
+</script>

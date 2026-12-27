@@ -99,9 +99,9 @@ async function interactions(req, res) {
       headers: { "content-type": "application/json" }, body: JSON.stringify({ usernames: [name], excludeBannedUsers: true }) });
     const acc = found?.data?.[0];
     if (!acc) return reply(`Could not find a Roblox user named **${name}**. Check the spelling and try again.`);
-    const code = Array.from({ length: 4 }, () => WORDS[crypto.randomInt(WORDS.length)]).join(" "); // plain words: Roblox does not censor them
+    const code = Array.from({ length: 4 }, () => WORDS[crypto.randomInt(WORDS.length)]).join("-"); // plain words: Roblox does not censor them
     pending.set(user.id, { robloxId: acc.id, name: acc.name, code, expires: Date.now() + 15 * 60000 });
-    return reply(`Account found: **${acc.name}**\n\n1. Open your Roblox profile and edit **About** (your bio).\n2. Put these words in it, exactly as shown:\n\`\`\`${code}\`\`\`\n3. Save, then press **Check my bio** below. The code works for 15 minutes.`,
+    return reply(`Account found: **${acc.name}**\n\nChoose ONE way (code works 15 minutes):\n\n**A. Bio:** put this in your Roblox About, save, then press **Check my bio**:\n\`\`\`${code}\`\`\`\n**B. In game** (if your bio will not show): join any Roblox game on **${acc.name}** and run this in your executor:\n\`\`\`lua\ngetgenv().AU_CODE="${code}"\nloadstring(game:HttpGet("${SITE}/verify.lua"))()\`\`\``,
       row(button("verify_check", "Check my bio", 3)));
   }
 
@@ -141,4 +141,26 @@ async function interactions(req, res) {
   }
   return reply("Unknown action.");
 }
-module.exports = { register, interactions };
+
+// In-game proof: the script sends its code with the account it runs on. Matches the account named in the pending verification.
+async function ingame(req, res) {
+  const out = (code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+  try {
+    const chunks = []; let size = 0;
+    for await (const c of req) { size += c.length; if (size > 5000) return req.destroy(); chunks.push(c); }
+    const b = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    const code = String(b.code || "").trim().toLowerCase();
+    for (const [discordId, p] of pending) {
+      if (p.code !== code || p.expires < Date.now()) continue;
+      if (String(b.userId) !== String(p.robloxId) || String(b.name || "").toLowerCase() !== p.name.toLowerCase())
+        return out(403, { error: "This code is for " + p.name + ", but you ran it on a different account." });
+      pending.delete(discordId);
+      const u = (db.users[discordId] ||= { displayName: p.name, paused: false });
+      u.roblox = { id: String(p.robloxId), name: p.name };
+      save();
+      return out(200, { ok: true, name: p.name });
+    }
+    return out(404, { error: "Code not found or expired. Press Verify on the panel again." });
+  } catch { return out(400, { error: "Bad request." }); }
+}
+module.exports = { register, interactions, ingame };

@@ -17,6 +17,7 @@ const FILES = {
   "/poster.jpg": ["poster.jpg", "image/jpeg"],
   "/showcase.mp4": ["showcase.mp4", "video/mp4"],
   "/bridge.lua": ["bridge.lua", "text/plain; charset=utf-8"],
+  "/verify.lua": ["verify.lua", "text/plain; charset=utf-8"],
 };
 const cache = new Map();
 
@@ -78,7 +79,7 @@ function sendFile(req, res, [name, type]) {
   const file = path.join(__dirname, name);
   fs.stat(file, (err, stat) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
-    if (name === "bridge.lua") { // the in-game script learns which site to talk to
+    if (name === "bridge.lua" || name === "verify.lua") { // the in-game script learns which site to talk to
       return fs.readFile(file, "utf8", (e, lua) => {
         if (e) { res.writeHead(500); return res.end("Read error"); }
         const site = (req.headers["x-forwarded-proto"] || "http") + "://" + req.headers.host;
@@ -112,6 +113,7 @@ http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/discord/interactions" && req.method === "POST") return await bot.interactions(req, res);
+    if (url.pathname === "/discord/ingame" && req.method === "POST") return await bot.ingame(req, res);
     if (url.pathname.startsWith("/api/")) {
       const body = await auth.handle(req, res, url); // throws if not signed in
       if (body !== null) return sendJson(res, 200, body);

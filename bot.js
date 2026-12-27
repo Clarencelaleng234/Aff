@@ -13,6 +13,8 @@ let PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY || "";
 const API = "https://discord.com/api/v10";
 const botHeaders = () => ({ authorization: `Bot ${TOKEN}`, "content-type": "application/json" });
 
+const WORDS = ["apple", "river", "stone", "cloud", "tiger", "maple", "ocean", "ember", "silver", "garden", "falcon", "pepper", "violet", "harbor", "meadow", "copper", "lantern", "thunder", "willow", "orange", "castle", "breeze", "marble", "rocket", "sunset", "forest", "candle", "jungle", "pebble", "canyon"];
+const squash = (t) => String(t || "").toLowerCase().replace(/[^a-z]/g, ""); // compare letters only, so spacing/case/line breaks do not matter
 const pending = new Map(); // discord id -> { robloxId, name, code, expires }
 
 async function register() {
@@ -97,21 +99,21 @@ async function interactions(req, res) {
       headers: { "content-type": "application/json" }, body: JSON.stringify({ usernames: [name], excludeBannedUsers: true }) });
     const acc = found?.data?.[0];
     if (!acc) return reply(`Could not find a Roblox user named **${name}**. Check the spelling and try again.`);
-    const code = "AU-" + crypto.randomBytes(4).toString("hex").toUpperCase();
+    const code = Array.from({ length: 4 }, () => WORDS[crypto.randomInt(WORDS.length)]).join(" "); // plain words: Roblox does not censor them
     pending.set(user.id, { robloxId: acc.id, name: acc.name, code, expires: Date.now() + 15 * 60000 });
-    return reply(`Account found: **${acc.name}**\n\n1. Open your Roblox profile and edit **About** (your bio).\n2. Put this code in it:\n\`\`\`${code}\`\`\`\n3. Save, then press **Check my bio** below. The code works for 15 minutes.`,
+    return reply(`Account found: **${acc.name}**\n\n1. Open your Roblox profile and edit **About** (your bio).\n2. Put these words in it, exactly as shown:\n\`\`\`${code}\`\`\`\n3. Save, then press **Check my bio** below. The code works for 15 minutes.`,
       row(button("verify_check", "Check my bio", 3)));
   }
 
   if (i.type === 3 && i.data.custom_id === "verify_check") { // read the bio and link the account
     const p = pending.get(user.id);
     if (!p || p.expires < Date.now()) return reply("That code expired. Press **Verify** on the panel to start again.");
-    const info = await roblox(`https://users.roblox.com/v1/users/${p.robloxId}`);
+    const info = await roblox(`https://users.roblox.com/v1/users/${p.robloxId}?_=${Date.now()}`, { headers: { "cache-control": "no-cache" } });
     if (!info) return reply("Roblox is not answering. Try again in a minute.");
     const bio = String(info.description || "");
-    if (!bio.includes(p.code)) {
+    if (!squash(bio).includes(squash(p.code))) {
       const shown = bio.trim() ? bio.trim().slice(0, 200) : "(empty)";
-      return reply(`I did not find \`${p.code}\` in the bio of **${p.name}**.\nYour bio right now says:\n> ${shown.replace(/\n/g, "\n> ")}\n\nAdd the code, save, and press **Check my bio** again.`,
+      return reply(`I did not find \`${p.code}\` in the bio of **${p.name}**.\nYour bio right now says:\n> ${shown.replace(/\n/g, "\n> ")}\n\nAdd the code, save, wait about 30 seconds (Roblox can be slow to update), then press **Check my bio** again.`,
         row(button("verify_check", "Check my bio", 3)));
     }
     pending.delete(user.id);

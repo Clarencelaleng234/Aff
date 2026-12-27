@@ -164,6 +164,30 @@ async function handle(req, res, url) {
     }
     return { users: Object.entries(db.users).map(([id, u]) => ({ id, ...u })) };
   }
+  // ---- controller: the website talks to your alt-bot relay for you (the browser cannot call it directly) ----
+  if (p === "/api/ctl/bots" || p === "/api/ctl/cmd") {
+    if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
+    const q = url.searchParams;
+    const relayUrl = new URL(String(q.get("relay") || "https://api-kfqp.onrender.com"));
+    const room = String(q.get("room") || "");
+    if (relayUrl.protocol !== "https:" || !/\.onrender\.com$/.test(relayUrl.hostname)) fail(400, "The relay must be an https onrender.com address.");
+    if (!/^[A-Za-z0-9_-]{3,60}$/.test(room)) fail(400, "Enter your room name first.");
+    const target = `${relayUrl.origin}${p === "/api/ctl/bots" ? "/bots" : "/cmd"}?room=${encodeURIComponent(room)}`;
+    let r;
+    if (p === "/api/ctl/bots") {
+      r = await fetch(`${target}&log=${Number(q.get("log")) || 0}`, { signal: AbortSignal.timeout(15000) }).catch(() => null);
+    } else {
+      if (m !== "POST") fail(405, "POST only.");
+      const b = await readBody(req);
+      const allowed = ["say", "follow", "unfollow", "come", "tp", "jump", "stop", "autoguns", "defend", "autoreload", "form", "cancel", "loopfollow", "dance", "undance", "sleep", "wake"];
+      if (!allowed.includes(String(b.cmd))) fail(400, "Unknown command.");
+      r = await fetch(target, { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ cmd: b.cmd, arg: String(b.arg || "").slice(0, 4000), target: String(b.target || "").slice(0, 50), host: db.users[s.id].roblox.name }) }).catch(() => null);
+    }
+    if (!r) fail(502, "The relay is not answering (it may be asleep, try again in a minute).");
+    if (!r.ok) fail(502, "The relay said HTTP " + r.status + ". Check the room name.");
+    return await r.json();
+  }
   if (p === "/api/exec" && m === "POST") { // website -> game
     if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
     const b = await readBody(req), code = String(b.code || "").slice(0, 60000), br = bridgeOf(s.id);

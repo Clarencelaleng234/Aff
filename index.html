@@ -114,6 +114,15 @@ footer{padding:36px 0 28px;text-align:center;color:var(--mute);font-size:13px}
 .tag{font-size:12px;padding:4px 11px;border-radius:99px;border:1px solid var(--edge);color:var(--gold);background:var(--glass)}
 .view{display:flex;flex-direction:column;gap:16px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+.cbots{display:flex;flex-direction:column;gap:6px}
+.cbot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--edge);border-radius:12px;background:var(--well);cursor:pointer}
+.cbot[aria-pressed="true"]{border-color:#e0aa4e;background:rgba(224,170,78,.16)}
+.cbot i{width:9px;height:9px;border-radius:50%;background:#5fe15f}
+.cbot .up{margin-left:auto;font:12px var(--mono);color:var(--mute)}
+.cbot .tk{font:12px var(--mono);color:#5fe15f;border:1px solid var(--edge);border-radius:99px;padding:2px 4px 2px 9px}
+.cbot .tk button{background:none;border:0;color:var(--bad);font-size:14px;padding:0 6px;cursor:pointer}
+.cq{display:flex;flex-wrap:wrap;gap:8px}
+select.field{color:inherit}
 .card{padding:22px;min-width:0}
 .card h2{font-size:16px;font-weight:600;margin-bottom:14px}
 .prof{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
@@ -307,6 +316,7 @@ body.calm *{animation:none!important;transition:none!important}
     <a href="#account"><svg class="i"><use href="#s-user"/></svg><span>Account</span></a>
     <a href="#games"><svg class="i"><use href="#s-game"/></svg><span>Games</span></a>
     <a href="#executor"><svg class="i"><use href="#s-code"/></svg><span>Executor</span></a>
+    <a href="#controller"><svg class="i"><use href="#s-hub"/></svg><span>Controller</span></a>
     <a href="#whitelist"><svg class="i"><use href="#s-shield"/></svg><span>Whitelist</span></a>
     <a href="#scripthub"><svg class="i"><use href="#s-hub"/></svg><span>Scripts</span></a>
     <a href="#preferences"><svg class="i"><use href="#s-gear"/></svg><span>Settings</span></a>
@@ -371,6 +381,24 @@ body.calm *{animation:none!important;transition:none!important}
       </div>
       <div class="card glass"><h2>Game connection <span class="sub" id="bstat">checking...</span></h2><p class="sub">Run this once in your executor, in the game. After that, Execute sends the script into the game and the output prints in the game console and below.</p><div class="key"><code id="loader" style="overflow-wrap:anywhere;font-size:11.5px">Sign in and redeem your key to see the loader.</code><button class="btn sm gold" id="copyLoader">Copy</button></div></div>
       <div class="card glass"><h2>Console</h2><ul class="out" id="console"></ul></div>
+    </div>
+
+    <div class="view" data-view="controller" hidden>
+      <div class="card glass"><h2>Controller <span class="sub" id="cstat">not connected</span></h2>
+        <p class="sub">Control your alt bots from here. Use the same room name as in your Bot and Controller scripts.</p>
+        <div class="bar"><input class="field" id="cRelay" placeholder="Relay URL" autocomplete="off" aria-label="Relay URL"><input class="field" id="cRoom" placeholder="Room name" autocomplete="off" aria-label="Room name"><button class="btn sm gold" id="cSave">Connect</button></div>
+      </div>
+      <div class="card glass"><h2>Bots <span class="sub" id="cTarget">target: all</span></h2><div id="cBots" class="cbots"><span class="sub">No bots online.</span></div></div>
+      <div class="card glass"><h2>Commands</h2>
+        <div class="cq" id="cQuick"></div>
+        <div class="bar" style="margin-top:12px"><input class="field" id="cSay" placeholder="Make the bots say..." aria-label="Chat text"><button class="btn sm" id="cSayGo">Say</button></div>
+        <div class="bar" style="margin-top:10px"><input class="field" id="cFollow" placeholder="Player name to follow" aria-label="Player to follow"><button class="btn sm" id="cFollowGo">Follow</button><button class="btn sm" id="cLoopGo">Loop follow</button></div>
+      </div>
+      <div class="card glass"><h2>Formation</h2>
+        <div class="bar"><select class="field" id="cPreset" aria-label="Formation preset"></select><input class="field" id="cHeight" type="number" step="0.5" min="-3" max="30" value="0" aria-label="Height" style="flex:0 1 90px"></div>
+        <div class="bar" style="margin-top:10px"><button class="btn sm gold" id="cApply">Apply</button><button class="btn sm" id="cFormOff">Formation off</button><button class="btn sm" id="cGuardOn">Bodyguards on</button><button class="btn sm" id="cGuardOff">Bodyguards off</button></div>
+      </div>
+      <div class="card glass"><h2>Console</h2><ul class="out" id="cLog"></ul></div>
     </div>
 
     <div class="view" data-view="whitelist" hidden>
@@ -691,8 +719,69 @@ $('reset').onclick=()=>{
  armR=false;$('reset').textContent='Reset preview';st=fresh();save();open=null;if(LIVE){LIST=[]}games();fill();apply();tabs();$('console').innerHTML='';toast('Preview reset');
 };
 
+
+/* controller: talks to your alt-bot relay through this site */
+const PRESETS=[['firingsquad',5],['halo',8],['biblical',9],['atom',9],['tornado',8],['firework',8],['mech',10],['spider',8]];
+const QUICKC=[['autoguns','autoguns','toggle'],['defend','defend','toggle'],['autoreload','autoreload','toggle'],['walk follow','follow','walk'],['guard','follow','guard'],['orbit','follow','orbit'],['unfollow','unfollow',''],['come','come',''],['tp','tp',''],['jump','jump',''],['dance','dance','dance'],['dance2','dance','dance2'],['dance3','dance','dance3'],['wave','dance','wave'],['point','dance','point'],['cheer','dance','cheer'],['laugh','dance','laugh'],['undance','undance',''],['sleep','sleep',''],['wake','wake',''],['stop','stop','']];
+const CT={relay:'https://api-kfqp.onrender.com',room:'',sel:'',bots:[],log:0,busy:false};
+try{CT.relay=localStorage.getItem('au.relay')||CT.relay;CT.room=localStorage.getItem('au.room')||''}catch(e){}
+$('cRelay').value=CT.relay;$('cRoom').value=CT.room;
+$('cPreset').innerHTML='<option value="bodyguards">bodyguards</option>'+PRESETS.map(p=>`<option value="${p[0]}">${p[0]}</option>`).join('');
+$('cQuick').innerHTML=QUICKC.map((q,i)=>`<button class="btn sm" data-q="${i}">${q[0]}</button>`).join('');
+const clog=(m,k)=>log('cLog',(k==='err'?'[error] ':'')+m);
+const cq=(p,extra)=>`${p}?relay=${encodeURIComponent(CT.relay)}&room=${encodeURIComponent(CT.room)}${extra||''}`;
+async function csend(cmd,arg,target){
+ if(!CT.room){toast('Enter your room name first');return false}
+ const t=target===undefined?CT.sel:target;
+ try{await post(cq('api/ctl/cmd'),{cmd,arg:arg||'',target:t});clog(`${cmd}${arg?' '+arg:''}${t?' → '+t:''}`);return true}
+ catch(e){clog(e.message,'err');toast(e.message);return false}
+}
+function cOrder(){const o={};CT.bots.forEach((b,i)=>o[b.name.toLowerCase()]=i+1);return o}
+function cForm(on){
+ const p=$('cPreset').value,height=Number($('cHeight').value)||0,pl={on,height};
+ if(p==='bodyguards'){pl.slots={};CT.bots.forEach((b,i)=>{const n=i+1,pair=Math.ceil(n/2),side=n%2===1?1:-1;pl.slots[b.name.toLowerCase()]={x:Math.max(-12,Math.min(12,side*(1+pair)*2)),z:Math.max(2,Math.min(12,(1+pair)*2))}})}
+ else{pl.preset=p;pl.order=cOrder();pl.n=(PRESETS.find(x=>x[0]===p)||[0,CT.bots.length])[1];pl.slots={}}
+ return JSON.stringify(pl);
+}
+function cRender(){
+ const box=$('cBots');
+ box.innerHTML=CT.bots.length?CT.bots.map(b=>{const m=Math.floor((b.up||0)/60),s=(b.up||0)%60;return `<div class="cbot" data-bot="${esc(b.name)}" aria-pressed="${CT.sel===b.name}"><i></i><b>${esc(b.name)}</b>${(b.tasks||[]).map(t=>`<span class="tk">${esc(t)}<button data-cancel="${esc(t)}" data-on="${esc(b.name)}" aria-label="Cancel ${esc(t)}">×</button></span>`).join('')}<span class="up">${m}:${String(s).padStart(2,'0')}</span></div>`}).join(''):'<span class="sub">No bots online. Run the Bot script on your alt.</span>';
+ $('cTarget').textContent='target: '+(CT.sel||'all');
+}
+async function cPoll(){
+ if(!LIVE||!CT.room||CT.busy)return;CT.busy=true;
+ try{
+  const j=await api(cq('api/ctl/bots','&log='+CT.log));
+  CT.bots=j.bots||[];if(CT.sel&&!CT.bots.some(b=>b.name===CT.sel))CT.sel='';
+  const rev=Number(j.logRev)||0;
+  if(CT.log===0&&!CT.seen){CT.log=rev}else{if(rev<CT.log)CT.log=rev;for(const l of j.logs||[]){if(l.id>CT.log){CT.log=l.id;clog(`${l.name}: ${l.note}`)}}}
+  CT.seen=true;$('cstat').textContent='· relay online · '+CT.bots.length+' bot'+(CT.bots.length===1?'':'s');cRender();
+ }catch(e){$('cstat').textContent='· '+e.message}
+ finally{CT.busy=false}
+}
+setInterval(()=>{if(!document.hidden&&location.hash==='#controller')cPoll()},2500);
+window.addEventListener('hashchange',()=>{if(location.hash==='#controller'){if(!LIVE)$('cstat').textContent='· live site only';cPoll()}});
+$('cSave').onclick=()=>{
+ CT.relay=$('cRelay').value.trim()||CT.relay;CT.room=$('cRoom').value.trim();CT.log=0;CT.seen=false;
+ try{localStorage.setItem('au.relay',CT.relay);localStorage.setItem('au.room',CT.room)}catch(e){}
+ clog('Connecting to room '+CT.room+'...');cPoll();
+};
+$('cBots').onclick=e=>{
+ const x=e.target.closest('[data-cancel]');
+ if(x){csend('cancel',x.dataset.cancel,x.dataset.on);return}
+ const b=e.target.closest('[data-bot]');if(b){CT.sel=CT.sel===b.dataset.bot?'':b.dataset.bot;cRender()}
+};
+$('cQuick').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=QUICKC[+b.dataset.q];csend(q[1],q[2])};
+$('cSayGo').onclick=()=>{const t=$('cSay').value.trim();if(!t)return toast('Type something to say');csend('say',t);$('cSay').value=''};
+$('cFollowGo').onclick=()=>{const t=$('cFollow').value.trim();if(!t)return toast('Type a player name');csend('follow',t)};
+$('cLoopGo').onclick=()=>{const t=$('cFollow').value.trim();if(!t)return toast('Type a player name');csend('loopfollow',t)};
+$('cApply').onclick=()=>csend('form',cForm(true),'');
+$('cFormOff').onclick=()=>csend('form',cForm(false),'');
+$('cGuardOn').onclick=async()=>{$('cPreset').value='bodyguards';if(await csend('form',cForm(true),'')){await csend('autoguns','on','');await csend('defend','on','')}};
+$('cGuardOff').onclick=async()=>{$('cPreset').value='bodyguards';if(await csend('form',cForm(false),'')){await csend('autoguns','off','');await csend('defend','off','')}};
+
 /* routing */
-const TITLES={account:'Account',games:'Games',executor:'Executor',whitelist:'Whitelist',scripthub:'Script Hub',preferences:'Settings'};
+const TITLES={account:'Account',games:'Games',executor:'Executor',controller:'Controller',whitelist:'Whitelist',scripthub:'Script Hub',preferences:'Settings'};
 function route(){
  const h=location.hash.slice(1),d=h in TITLES;
  $('landing').hidden=d;$('dash').hidden=!d;

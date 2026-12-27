@@ -1,7 +1,7 @@
 // Sign in with Discord (OAuth 2.0), server-member whitelist, and the shared games/scripts library.
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const GUILD_ID = process.env.DISCORD_GUILD_ID || "1586301206052081818"; // your Discord server's ID
-const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID; // members with this role are admins
+const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832"; // members with this role are admins
 const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
 const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
 const db = { users: {}, keys: {}, places: [], scripts: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
@@ -108,7 +108,8 @@ async function handle(req, res, url) {
     const u = (db.users[user.id] ||= { displayName: nick || user.global_name || user.username, paused: false });
     const links = await discord(`${API}/users/@me/connections`, { headers: { authorization: `Bearer ${access_token}` } });
     const linked = (links || []).find((c) => c.type === "roblox" && c.verified);
-    u.roblox = linked ? { id: linked.id, name: linked.name } : null;
+    if (linked) u.roblox = { id: linked.id, name: linked.name }; // keep a bio-verified account if Discord has none linked
+    else u.roblox = u.roblox || null;
     u.avatar = user.avatar || null;
     u.username = user.username; u.role = role; u.admin = admin; save();
     if (u.paused) fail(403, "An admin paused your access.");
@@ -179,4 +180,4 @@ async function handle(req, res, url) {
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");
 }
-module.exports = { handle, issueKey };
+module.exports = { handle, issueKey, db, save };

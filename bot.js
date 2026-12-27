@@ -1,18 +1,43 @@
-// Discord slash command /generatekey (admins only). No packages needed.
+// AU V3 Discord bot over HTTP interactions (no packages needed).
+//   /generatekey @member   admins only: makes a license key
+//   /verifypanel           admins only: posts a "Verify" button in the channel you run it in
+// The Verify button links a member's Roblox account by checking a code placed in their Roblox About/bio.
 const crypto = require("crypto");
-const { issueKey } = require("./auth");
+const { issueKey, db, save } = require("./auth");
 const APP_ID = process.env.DISCORD_CLIENT_ID || "1586303060932829349";
 const GUILD_ID = process.env.DISCORD_GUILD_ID || "1586301206052081818";
-const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID;
-const { DISCORD_BOT_TOKEN: TOKEN, DISCORD_PUBLIC_KEY: PUBLIC_KEY } = process.env;
+const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832";
+const SITE = (process.env.DISCORD_REDIRECT_URI || "https://auronyxbeta.onrender.com/").replace(/\/+$/, "");
+const TOKEN = process.env.DISCORD_BOT_TOKEN;
+let PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY || "";
+const API = "https://discord.com/api/v10";
+const botHeaders = () => ({ authorization: `Bot ${TOKEN}`, "content-type": "application/json" });
+
+const pending = new Map(); // discord id -> { robloxId, name, code, expires }
 
 async function register() {
-  if (!TOKEN) return console.log("No DISCORD_BOT_TOKEN, so /generatekey is off.");
-  const res = await fetch(`https://discord.com/api/v10/applications/${APP_ID}/guilds/${GUILD_ID}/commands`, {
-    method: "PUT", headers: { authorization: `Bot ${TOKEN}`, "content-type": "application/json" },
-    body: JSON.stringify([{ name: "generatekey", description: "Make a license key for a member",
-      default_member_permissions: "8", options: [{ type: 6, name: "user", description: "Who the key is for", required: true }] }]) });
-  console.log(res.ok ? "/generatekey registered." : `Could not register /generatekey (${res.status}). Is the bot in the server?`);
+  if (!TOKEN) return console.log("No DISCORD_BOT_TOKEN, so the bot is off.");
+  try {
+    const app = await (await fetch(`${API}/oauth2/applications/@me`, { headers: botHeaders() })).json();
+    if (!PUBLIC_KEY && app.verify_key) PUBLIC_KEY = app.verify_key; // no need to set DISCORD_PUBLIC_KEY by hand
+    const res = await fetch(`${API}/applications/${APP_ID}/guilds/${GUILD_ID}/commands`, {
+      method: "PUT", headers: botHeaders(),
+      body: JSON.stringify([
+        { name: "generatekey", description: "Make a license key for a member",
+          options: [{ type: 6, name: "user", description: "Who the key is for", required: true }] },
+        { name: "verifypanel", description: "Post the Roblox verification button in this channel" },
+      ]) });
+    console.log(res.ok ? "Slash commands registered." : `Could not register commands (${res.status}). Is the bot in the server?`);
+    // Make sure Discord sends button clicks and commands to this site.
+    const want = `${SITE}/discord/interactions`;
+    if (app.interactions_endpoint_url !== want) {
+      setTimeout(async () => { // wait until the server is listening, Discord pings it to check
+        const r = await fetch(`${API}/applications/@me`, { method: "PATCH", headers: botHeaders(),
+          body: JSON.stringify({ interactions_endpoint_url: want }) }).catch(() => null);
+        console.log(r && r.ok ? "Interactions endpoint set." : `Could not set the interactions endpoint (${r && r.status}). Set it in the Developer Portal: ${want}`);
+      }, 4000);
+    }
+  } catch (e) { console.error("Bot setup failed:", e.message); }
 }
 
 function signed(req, raw) {
@@ -24,6 +49,14 @@ function signed(req, raw) {
   } catch { return false; }
 }
 
+async function roblox(url, options) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) }).catch(() => null);
+  return res && res.ok ? res.json() : null;
+}
+
+const row = (...components) => [{ type: 1, components }];
+const button = (id, label, style = 1) => ({ type: 2, style, custom_id: id, label });
+
 async function interactions(req, res) {
   const chunks = []; let size = 0;
   for await (const c of req) { size += c.length; if (size > 60000) return req.destroy(); chunks.push(c); }
@@ -32,12 +65,62 @@ async function interactions(req, res) {
   const i = JSON.parse(raw);
   const send = (body) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   if (i.type === 1) return send({ type: 1 }); // Discord's check ping
-  const reply = (content) => send({ type: 4, data: { content, flags: 64 } }); // only the admin sees it
-  const admin = i.guild_id === GUILD_ID && i.member &&
-    ((BigInt(i.member.permissions) & 8n) !== 0n || i.member.roles.includes(ADMIN_ROLE_ID));
-  if (!admin) return reply("Admins only.");
-  if (i.data?.name !== "generatekey") return reply("Unknown command.");
-  const userId = i.data.options[0].value;
-  reply(`Key for <@${userId}>: \`${issueKey(userId)}\`\nThey can see it on their Account page.`);
+  const reply = (content, components) => send({ type: 4, data: { content, components, flags: 64 } }); // only they see it
+  if (i.guild_id !== GUILD_ID || !i.member) return reply("Use this inside the server.");
+  const user = i.member.user, member = i.member;
+  const admin = (BigInt(member.permissions || 0) & 8n) !== 0n || (member.roles || []).includes(ADMIN_ROLE_ID);
+
+  if (i.type === 2) { // slash commands
+    if (!admin) return reply("Admins only.");
+    if (i.data.name === "generatekey") {
+      const userId = i.data.options[0].value;
+      return reply(`Key for <@${userId}>: \`${issueKey(userId)}\`\nThey can see it on their Account page.`);
+    }
+    if (i.data.name === "verifypanel") {
+      return send({ type: 4, data: { embeds: [{ title: "Verify your Roblox account",
+        description: "Press **Verify**, enter your Roblox username, and I will give you a code to put in your Roblox **About** (bio). Then press the check button and your account is linked.",
+        color: 0xd9a441 }], components: row(button("verify_start", "Verify", 3)) } });
+    }
+    return reply("Unknown command.");
+  }
+
+  if (i.type === 3 && i.data.custom_id === "verify_start") { // button -> ask for the username
+    return send({ type: 9, data: { custom_id: "verify_modal", title: "Verify Roblox account",
+      components: [{ type: 1, components: [{ type: 4, custom_id: "rbx_name", label: "Your Roblox username",
+        style: 1, min_length: 3, max_length: 20, required: true }] }] } });
+  }
+
+  if (i.type === 5 && i.data.custom_id === "verify_modal") { // username entered -> give the code
+    const name = String(i.data.components?.[0]?.components?.[0]?.value || "").trim();
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) return reply("That does not look like a Roblox username.");
+    const found = await roblox("https://users.roblox.com/v1/usernames/users", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ usernames: [name], excludeBannedUsers: true }) });
+    const acc = found?.data?.[0];
+    if (!acc) return reply(`Could not find a Roblox user named **${name}**. Check the spelling and try again.`);
+    const code = "AU-" + crypto.randomBytes(4).toString("hex").toUpperCase();
+    pending.set(user.id, { robloxId: acc.id, name: acc.name, code, expires: Date.now() + 15 * 60000 });
+    return reply(`Account found: **${acc.name}**\n\n1. Open your Roblox profile and edit **About** (your bio).\n2. Put this code in it:\n\`\`\`${code}\`\`\`\n3. Save, then press **Check my bio** below. The code works for 15 minutes.`,
+      row(button("verify_check", "Check my bio", 3)));
+  }
+
+  if (i.type === 3 && i.data.custom_id === "verify_check") { // read the bio and link the account
+    const p = pending.get(user.id);
+    if (!p || p.expires < Date.now()) return reply("That code expired. Press **Verify** on the panel to start again.");
+    const info = await roblox(`https://users.roblox.com/v1/users/${p.robloxId}`);
+    if (!info) return reply("Roblox is not answering. Try again in a minute.");
+    const bio = String(info.description || "");
+    if (!bio.includes(p.code)) {
+      const shown = bio.trim() ? bio.trim().slice(0, 200) : "(empty)";
+      return reply(`I did not find \`${p.code}\` in the bio of **${p.name}**.\nYour bio right now says:\n> ${shown.replace(/\n/g, "\n> ")}\n\nAdd the code, save, and press **Check my bio** again.`,
+        row(button("verify_check", "Check my bio", 3)));
+    }
+    pending.delete(user.id);
+    const u = (db.users[user.id] ||= { displayName: member.nick || user.global_name || user.username, paused: false });
+    u.roblox = { id: String(p.robloxId), name: p.name };
+    u.avatar = user.avatar || u.avatar || null; u.username = user.username;
+    save();
+    return reply(`Verified. **${p.name}** is now linked to your account. You can remove the code from your bio.`);
+  }
+  return reply("Unknown action.");
 }
 module.exports = { register, interactions };

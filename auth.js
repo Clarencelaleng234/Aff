@@ -5,7 +5,33 @@ const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832"
 const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
 const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
 const db = { users: {}, keys: {}, places: [], scripts: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
-const save = () => { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); };
+// Keys and Roblox links also live in a Redis-style store (Render Key Value) so they survive redeploys.
+const store = require("./store");
+const STORE_KEY = "au:db";
+let storeOk = !store.enabled, pushTimer = null;
+const pushStore = async () => {
+  clearTimeout(pushTimer); pushTimer = null;
+  if (!store.enabled || !storeOk) return;
+  try { await store.set(STORE_KEY, JSON.stringify(db)); } catch (e) { console.error("Could not save to the store:", e.message); }
+};
+const save = () => {
+  try { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); } catch (e) { console.error("Could not write data.json:", e.message); }
+  if (store.enabled && !pushTimer) pushTimer = setTimeout(pushStore, 300);
+};
+async function loadStore() { // returns true when the store answered
+  try {
+    const raw = await store.get(STORE_KEY);
+    if (raw) Object.assign(db, JSON.parse(raw)); // saved data wins over the seed file
+    storeOk = true;
+    if (!raw) await pushStore(); // first run: put what we have there
+    console.log(raw ? "Loaded saved data from the store." : "Store was empty, saved the starting data.");
+    return true;
+  } catch (e) { console.error("Store not reachable yet:", e.message); return false; }
+}
+const ready = !store.enabled ? Promise.resolve() : loadStore().then((ok) => {
+  if (!ok) { const t = setInterval(async () => { if (await loadStore()) clearInterval(t); }, 15000); }
+});
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, async () => { await pushStore(); process.exit(0); }); // a redeploy sends SIGTERM
 const pending = new Map(), sessions = new Map(), hits = new Map();
 const CLIENT_ID = process.env.DISCORD_CLIENT_ID || "1586303060932829349";
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET || "mWOmN9DLQVZT6J73cz1ZxZc6EAwqBjOt";
@@ -204,4 +230,4 @@ async function handle(req, res, url) {
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");
 }
-module.exports = { handle, issueKey, db, save };
+module.exports = { handle, issueKey, db, save, ready };

@@ -109,7 +109,7 @@ function sendFile(req, res, [name, type]) {
   });
 }
 
-http.createServer(async (req, res) => {
+auth.ready.then(() => http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/discord/interactions" && req.method === "POST") return await bot.interactions(req, res);
@@ -130,4 +130,4 @@ http.createServer(async (req, res) => {
     sendJson(res, err.status || 500, { error: err.status ? err.message : "Server error." });
     if (!err.status) console.error(err);
   }
-}).listen(PORT, HOST, () => console.log(`AU V3 running at http://localhost:${PORT}`));
+}).listen(PORT, HOST, () => console.log(`AU V3 running at http://localhost:${PORT}`)));

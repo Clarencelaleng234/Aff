@@ -108,10 +108,26 @@ async function interactions(req, res) {
   if (i.type === 3 && i.data.custom_id === "verify_check") { // read the bio and link the account
     const p = pending.get(user.id);
     if (!p || p.expires < Date.now()) return reply("That code expired. Press **Verify** on the panel to start again.");
-    const info = await roblox(`https://users.roblox.com/v1/users/${p.robloxId}?_=${Date.now()}`, { headers: { "cache-control": "no-cache" } });
-    if (!info) return reply("Roblox is not answering. Try again in a minute.");
-    const bio = String(info.description || "");
-    if (!squash(bio).includes(squash(p.code))) {
+    // Ask several sources and accept the code if any of them shows it (Roblox can be cached or block a host).
+    const sources = [
+      ["roblox", `https://users.roblox.com/v1/users/${p.robloxId}?_=${Date.now()}`, "json"],
+      ["roproxy", `https://users.roproxy.com/v1/users/${p.robloxId}?_=${Date.now()}`, "json"],
+      ["profile", `https://www.roblox.com/users/${p.robloxId}/profile?_=${Date.now()}`, "html"],
+    ];
+    let bio = "", got = 0, found = false;
+    for (const [label, url, kind] of sources) {
+      const r = await fetch(url, { headers: { "cache-control": "no-cache", "user-agent": "Mozilla/5.0 (compatible; AUBot)" },
+        signal: AbortSignal.timeout(10000) }).catch(() => null);
+      if (!r || !r.ok) { console.log(`bio-check ${p.name} ${label}: ${r ? r.status : "no response"}`); continue; }
+      let text = "";
+      try { text = kind === "json" ? String((await r.json()).description || "") : await r.text(); } catch { continue; }
+      got++;
+      console.log(`bio-check ${p.name} ${label}: ok, ${text.length} chars, code ${squash(text).includes(squash(p.code)) ? "found" : "missing"}`);
+      if (kind === "json" && text && !bio) bio = text;
+      if (squash(text).includes(squash(p.code))) { found = true; break; }
+    }
+    if (!got) return reply("I could not reach Roblox just now. Wait a minute and press **Check my bio** again.", row(button("verify_check", "Check my bio", 3)));
+    if (!found) {
       const shown = bio.trim() ? bio.trim().slice(0, 200) : "(empty)";
       return reply(`I did not find \`${p.code}\` in the bio of **${p.name}**.\nYour bio right now says:\n> ${shown.replace(/\n/g, "\n> ")}\n\nAdd the code, save, wait about 30 seconds (Roblox can be slow to update), then press **Check my bio** again.`,
         row(button("verify_check", "Check my bio", 3)));

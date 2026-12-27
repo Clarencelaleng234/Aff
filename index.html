@@ -369,6 +369,7 @@ body.calm *{animation:none!important;transition:none!important}
           <div class="foot"><button class="xb" id="run"><svg class="i"><use href="#s-send"/></svg>Execute</button><button class="xb" id="clr"><svg class="i"><use href="#s-trash"/></svg>Clear</button><button class="xb" id="newtab">+ New tab</button></div>
         </div>
       </div>
+      <div class="card glass"><h2>Game connection <span class="sub" id="bstat">checking...</span></h2><p class="sub">Run this once in your executor, in the game. After that, Execute sends the script into the game and the output prints in the game console and below.</p><div class="key"><code id="loader" style="overflow-wrap:anywhere;font-size:11.5px">Sign in and redeem your key to see the loader.</code><button class="btn sm gold" id="copyLoader">Copy</button></div></div>
       <div class="card glass"><h2>Console</h2><ul class="out" id="console"></ul></div>
     </div>
 
@@ -475,12 +476,34 @@ code.addEventListener('input',()=>{st.tabs[st.tab].s=code.value;paint();save()})
 code.addEventListener('scroll',sync);
 code.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();code.setRangeText('    ',code.selectionStart,code.selectionEnd,'end');code.dispatchEvent(new Event('input'))}});
 $('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){st.tab=+b.dataset.tab;tabs();save()}};
-$('run').onclick=()=>{
+async function post(path,body){
+ const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(j.error||'Request failed.');return j;
+}
+$('run').onclick=async()=>{
  const t=st.tabs[st.tab];if(!t.s.trim()){toast('Type a script first');return}
  const lines=t.s.split('\n').length;
- log('console',`${t.n}: ${lines} line${lines>1?'s':''} received. Preview only, so nothing ran in a game.`);note(`Pressed Execute on ${t.n}`);toast('Preview only: not connected to a game');
- if(st.auto){t.s='';tabs();save()}
+ if(!LIVE){log('console',`${t.n}: ${lines} line${lines>1?'s':''} received. Preview only, so nothing ran in a game.`);note(`Pressed Execute on ${t.n}`);toast('Preview only: not connected to a game');return}
+ try{
+  const j=await post('api/exec',{name:t.n,code:t.s});
+  log('console',`${t.n}: sent (${lines} line${lines>1?'s':''}).`+(j.online?'':' Your game is not connected yet, it will run when it connects.'));
+  note(`Executed ${t.n}`);toast(j.online?'Sent to your game':'Queued: game not connected');pollBridge();
+  if(st.auto){t.s='';tabs();save()}
+ }catch(e){log('console','Could not send: '+e.message);toast(e.message)}
 };
+let bSince=0,bTimer=null;
+async function pollBridge(){
+ if(!LIVE||!ME||!ME.roblox)return;
+ try{
+  const j=await api('api/bridge?since='+bSince);
+  $('bstat').textContent=j.online?'· connected as '+j.user:'· not connected';
+  for(const o of j.out){log('console',(o.kind==='err'?'[error] ':'[game] ')+o.msg)}
+  if(j.seq<bSince)bSince=0;else bSince=j.seq;
+ }catch(e){}
+}
+setInterval(()=>{if(!document.hidden&&LIVE&&(location.hash==='#executor'))pollBridge()},2000);
+$('copyLoader').onclick=()=>{if(!ME||!ME.key)return toast('Redeem your key first');copy(loaderText(),$('loader'))};
+function loaderText(){return `getgenv().AU_KEY="${ME.key}"\nloadstring(game:HttpGet("${location.origin}/bridge.lua"))()`}
 $('clr').onclick=()=>{st.tabs[st.tab].s='';tabs();save();log('console','Editor cleared');code.focus()};
 $('newtab').onclick=()=>{let i=1;while(st.tabs.some(t=>t.n==='Script '+i))i++;addTab('Script '+i,'')};
 $('closeb').onclick=()=>{if(st.tabs.length===1){toast('This is the only tab. Use Clear to empty it.');return}st.tabs.splice(st.tab,1);st.tab--;tabs();save()};
@@ -651,6 +674,7 @@ function counts(){$('cG').textContent=LIST.length;$('cS').textContent=SCRIPTS.le
 /* account */
 $('show').onclick=()=>{if(ME&&ME.key){shown=!shown;keyText()}};
 $('copyKey').onclick=()=>{if(!ME||!ME.key)return toast('You have no key yet');shown=true;keyText();copy(ME.key)};
+{const _set=window.auSetUser;window.auSetUser=u=>{_set(u);const L=$('loader');L.style.whiteSpace='pre-wrap';L.textContent=u.key?'getgenv().AU_KEY="AU-\u2022\u2022\u2022\u2022-\u2022\u2022\u2022\u2022-\u2022\u2022\u2022\u2022"\nloadstring(game:HttpGet("'+location.origin+'/bridge.lua"))()':'Redeem your key to see the loader.';if(LIVE)pollBridge()}}
 
 /* settings */
 function apply(){

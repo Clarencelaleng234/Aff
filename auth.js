@@ -65,6 +65,21 @@ function issueKey(userId) { // replaces any earlier key for this member
   return db.keys[userId];
 }
 
+
+// ---- in-game bridge: the website queues scripts, the game polls for them and sends output back ----
+const bridges = new Map(), badKeys = new Map();
+const bridgeOf = (id) => { if (!bridges.has(id)) bridges.set(id, { jobs: [], out: [], seq: 0, jobSeq: 0, seen: 0, user: "" }); return bridges.get(id); };
+const canBridge = (id) => !!db.keys[id] && !!db.users[id]?.roblox && !db.users[id].paused;
+function bridgeOwner(req, b) { // the in-game script proves itself with the AU key + the Roblox account linked to it
+  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",")[0], h = badKeys.get(ip);
+  if (h && h.reset > Date.now() && h.n >= 30) fail(429, "Too many wrong keys. Wait 10 minutes.");
+  const key = String(b.key || "").trim().toUpperCase(), names = [b.user, b.display].map((x) => String(x || "").toLowerCase());
+  for (const [id, k] of Object.entries(db.keys))
+    if (k === key && canBridge(id) && names.includes(String(db.users[id].roblox.name).toLowerCase())) return id;
+  if (h && h.reset > Date.now()) h.n++; else badKeys.set(ip, { n: 1, reset: Date.now() + 600000 });
+  fail(401, "Bad key, or this Roblox account is not the one linked to it.");
+}
+
 async function handle(req, res, url) {
   const p = url.pathname, m = req.method;
   if (p === "/api/login/start" && m === "POST") {
@@ -104,6 +119,19 @@ async function handle(req, res, url) {
   }
   if (p === "/api/logout" && m === "POST") { sessions.delete(sid(req)); return { ok: true }; }
 
+  if (p === "/api/bridge/poll" && m === "POST") { // from the game
+    const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
+    br.seen = Date.now(); br.user = String(b.user || "").slice(0, 40);
+    const jobs = br.jobs; br.jobs = []; return { jobs };
+  }
+  if (p === "/api/bridge/out" && m === "POST") { // from the game
+    const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
+    for (const line of (Array.isArray(b.lines) ? b.lines : []).slice(0, 50))
+      br.out.push({ n: ++br.seq, job: Number(b.job) || 0, kind: ["ok", "err"].includes(b.kind) ? b.kind : "", msg: String(line).slice(0, 400) });
+    if (br.out.length > 200) br.out.splice(0, br.out.length - 200);
+    return { ok: true };
+  }
+
   const s = await session(req); // everything below needs a signed-in group member
   const admin = () => s.admin || fail(403, "Admins only.");
   if (p === "/api/me") return me(s);
@@ -134,6 +162,19 @@ async function handle(req, res, url) {
       u.paused = !!b.paused; save();
     }
     return { users: Object.entries(db.users).map(([id, u]) => ({ id, ...u })) };
+  }
+  if (p === "/api/exec" && m === "POST") { // website -> game
+    if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
+    const b = await readBody(req), code = String(b.code || "").slice(0, 60000), br = bridgeOf(s.id);
+    if (!code.trim()) fail(400, "Type a script first.");
+    if (br.jobs.length >= 10) fail(429, "Too many scripts waiting. Is the game connected?");
+    const job = { id: ++br.jobSeq, name: String(b.name || "script").slice(0, 40), code };
+    br.jobs.push(job);
+    return { id: job.id, online: Date.now() - br.seen < 8000 };
+  }
+  if (p === "/api/bridge") { // website reads status and output
+    const br = bridgeOf(s.id), since = Number(url.searchParams.get("since")) || 0;
+    return { online: Date.now() - br.seen < 8000, user: br.user, waiting: br.jobs.length, out: br.out.filter((o) => o.n > since), seq: br.seq };
   }
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");

@@ -16,6 +16,7 @@ const FILES = {
   "/logo.webp": ["logo.webp", "image/webp"],
   "/poster.jpg": ["poster.jpg", "image/jpeg"],
   "/showcase.mp4": ["showcase.mp4", "video/mp4"],
+  "/bridge.lua": ["bridge.lua", "text/plain; charset=utf-8"],
 };
 const cache = new Map();
 
@@ -77,6 +78,14 @@ function sendFile(req, res, [name, type]) {
   const file = path.join(__dirname, name);
   fs.stat(file, (err, stat) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
+    if (name === "bridge.lua") { // the in-game script learns which site to talk to
+      return fs.readFile(file, "utf8", (e, lua) => {
+        if (e) { res.writeHead(500); return res.end("Read error"); }
+        const site = (req.headers["x-forwarded-proto"] || "http") + "://" + req.headers.host;
+        res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
+        res.end(lua.split("__SITE__").join(site));
+      });
+    }
     if (name === "index.html") {
       return fs.readFile(file, "utf8", (e, html) => {
         if (e) { res.writeHead(500); return res.end("Read error"); }

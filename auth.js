@@ -79,6 +79,7 @@ async function session(req) {
     const found = await membership(s.accessToken);
     if (!found) { sessions.delete(sid(req)); fail(403, "You are no longer in the server."); }
     Object.assign(s, { role: found.role, admin: found.admin, access: found.access, checked: Date.now() });
+    if (db.users[s.id]) db.users[s.id].access = found.access;
   }
   return s;
 }
@@ -103,6 +104,29 @@ const TRIAL_MS = 12 * 3600 * 1000; // the free plan: a key that works for 12 hou
 const trialOf = (id) => { const t = db.trials[id]; return t && t.expires > Date.now() ? t : null; };
 const planOf = (s) => (s.access || db.redeemed[s.id]) ? "paid" : trialOf(s.id) ? "free" : "none";
 const keyOf = (id) => db.keys[id] || trialOf(id)?.key || null;
+const uniCache = new Map(); // place id -> universe id, so one game can have several places
+async function universeOf(placeId) {
+  if (uniCache.has(placeId)) return uniCache.get(placeId);
+  try {
+    const r = await fetch(`https://apis.roblox.com/universes/v1/places/${placeId}/universe`, { signal: AbortSignal.timeout(6000) });
+    const u = r.ok && (await r.json()).universeId;
+    if (u) { uniCache.set(placeId, String(u)); return String(u); }
+  } catch {}
+  return null;
+}
+const NOT_SUPPORTED = "This game is not currently supported by Auronyx.";
+async function gameCheck(id, place, universe) { // is the game the script runs in one of the added games for this user's plan?
+  const u = db.users[id] || {}, paid = !!(u.admin || u.access || db.redeemed[id] || db.keys[id]); // a key from /generatekey is the paid key
+  const here = (p) => p.id === String(place);
+  const match = async (list) => {
+    if (list.some(here)) return true;
+    if (!universe) return false;
+    return (await Promise.all(list.map((p) => universeOf(p.id)))).some((x) => x && x === String(universe));
+  };
+  if (await match(paid ? db.places : db.places.filter((p) => p.free))) return { ok: true };
+  if (!paid && await match(db.places)) return { ok: false, reason: "This game is not part of the free plan. Upgrade to use it here." };
+  return { ok: false, reason: NOT_SUPPORTED };
+}
 const canBridge = (id) => !!keyOf(id) && !!db.users[id]?.roblox && !db.users[id].paused;
 function bridgeOwner(req, b) { // the in-game script proves itself with the AU key + the Roblox account linked to it
   const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",")[0], h = badKeys.get(ip);
@@ -198,7 +222,7 @@ async function handle(req, res, url) {
     if (linked) u.roblox = { id: linked.id, name: linked.name }; // keep a bio-verified account if Discord has none linked
     else u.roblox = u.roblox || null;
     u.avatar = user.avatar || null;
-    u.username = user.username; u.role = role; u.admin = admin; save();
+    u.username = user.username; u.role = role; u.admin = admin; u.access = found.access; save();
     if (u.paused) fail(403, "An admin paused your access.");
     const s = { id: user.id, username: user.username, role, admin, access: found.access, accessToken: access_token, checked: Date.now(), expires: Date.now() + 86400000 };
     const id = token(); sessions.set(id, s);
@@ -210,7 +234,9 @@ async function handle(req, res, url) {
   if (p === "/api/bridge/poll" && m === "POST") { // from the game
     const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
     br.seen = Date.now(); br.user = String(b.user || "").slice(0, 40);
-    const jobs = br.jobs; br.jobs = []; return { jobs };
+    const g = await gameCheck(id, b.place, b.universe); br.supported = g.ok;
+    if (!g.ok) return { jobs: [], supported: false, reason: g.reason }; // nothing runs in a game that was not added
+    const jobs = br.jobs; br.jobs = []; return { jobs, supported: true };
   }
   if (p === "/api/bridge/out" && m === "POST") { // from the game
     const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
@@ -223,6 +249,7 @@ async function handle(req, res, url) {
   if (p === "/api/bridge/players" && m === "POST") { // from the game: who is in the server
     const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
     br.seen = Date.now();
+    if (!br.supported) return { ok: true }; // not an added game
     br.players = (Array.isArray(b.players) ? b.players : []).slice(0, 80).map((x) => ({
       name: String(x.name || "").slice(0, 20), display: String(x.display || "").slice(0, 30), id: Number(x.id) || 0,
       hp: Math.max(0, Math.round(Number(x.hp) || 0)), team: String(x.team || "").slice(0, 20) })).filter((x) => /^\w{3,20}$/.test(x.name));
@@ -322,6 +349,7 @@ async function handle(req, res, url) {
   }
   if (p === "/api/exec" && m === "POST") { // website -> game
     if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
+    if (bridgeOf(s.id).supported === false && Date.now() - bridgeOf(s.id).seen < 8000) fail(409, NOT_SUPPORTED);
     const b = await readBody(req), code = String(b.code || "").slice(0, 60000), br = bridgeOf(s.id);
     if (!code.trim()) fail(400, "Type a script first.");
     if (plan !== "paid" && !db.scripts.some((x) => x.free && String(x.s).trim() === code.trim()))

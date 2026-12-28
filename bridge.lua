@@ -43,6 +43,8 @@ if KEY ~= "" and writefile then
 end
 
 local running = true
+local gameOk = true -- false when this game was not added on the website
+local lastReason = nil
 local conns = {}
 local function track(c)
 	table.insert(conns, c)
@@ -408,7 +410,7 @@ local function post(path, body)
 end
 
 local function ident(extra)
-	local t = { key = KEY, user = player.Name, display = player.DisplayName }
+	local t = { key = KEY, user = player.Name, display = player.DisplayName, place = game.PlaceId, universe = game.GameId }
 	if extra then
 		for k, v in pairs(extra) do
 			t[k] = v
@@ -547,7 +549,25 @@ task.spawn(function()
 	while running do
 		if KEY ~= "" then
 			local data, why = post("/api/bridge/poll", ident())
-			if data then
+			if data and data.supported == false then
+				gameOk = false
+				setConnected(true)
+				lastWhy = nil
+				local reason = data.reason or "This game is not currently supported by Auronyx."
+				if reason ~= lastReason then
+					lastReason = reason
+					logLine(reason, "err")
+					pcall(function()
+						game:GetService("StarterGui"):SetCore("SendNotification", {
+							Title = "Auronyx",
+							Text = reason,
+							Duration = 10,
+						})
+					end)
+				end
+			elseif data then
+				gameOk = true
+				lastReason = nil
 				setConnected(true)
 				lastWhy = nil
 				for _, job in ipairs(data.jobs or {}) do
@@ -575,7 +595,7 @@ end)
 -- live player list for the website's Players tab
 task.spawn(function()
 	while running do
-		if KEY ~= "" and connected then
+		if KEY ~= "" and connected and gameOk then
 			local list = {}
 			for _, p in ipairs(Players:GetPlayers()) do
 				if p ~= player then

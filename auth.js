@@ -5,7 +5,7 @@ const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832"
 const ACCESS_ROLE_ID = process.env.DISCORD_ACCESS_ROLE_ID || "1586795718033547294"; // given by /redeemkey, opens the dashboard // members with this role are admins
 const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
 const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
-const db = { users: {}, keys: {}, places: [], scripts: [], flags: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
+const db = { users: {}, keys: {}, places: [], scripts: [], trials: {}, redeemed: {}, ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
 // Keys and Roblox links also live in a Redis-style store (Render Key Value) so they survive redeploys.
 const store = require("./store");
 const STORE_KEY = "au:db";
@@ -15,7 +15,7 @@ const pushStore = async () => {
   if (!store.enabled || !storeOk) return;
   try { await store.set(STORE_KEY, JSON.stringify(db)); } catch (e) { console.error("Could not save to the store:", e.message); }
 };
-const normPlaces = () => { db.places = (db.places || []).map((p) => (typeof p === "string" ? { id: p, tag: "" } : { id: String(p.id), tag: String(p.tag || "") })); };
+const normPlaces = () => { db.places = (db.places || []).map((p) => (typeof p === "string" ? { id: p, tag: "", free: false } : { id: String(p.id), tag: String(p.tag || ""), free: !!p.free })); };
 normPlaces();
 const save = () => {
   try { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); } catch (e) { console.error("Could not write data.json:", e.message); }
@@ -86,7 +86,7 @@ function me(s) {
   const u = db.users[s.id];
   return { username: s.username, displayName: u.displayName, role: s.role, admin: s.admin, discordId: s.id,
     avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${s.id}/${u.avatar}.png?size=128` : null,
-    roblox: u.roblox || null, key: db.keys[s.id] || null, access: !!s.access };
+    roblox: u.roblox || null, key: planOf(s) === "free" ? trialOf(s.id).key : keyOf(s.id), plan: planOf(s), access: planOf(s) !== "none", trialEnds: trialOf(s.id)?.expires || null };
 }
 function issueKey(userId) { // replaces any earlier key for this member
   const part = () => crypto.randomBytes(3).toString("hex").toUpperCase();
@@ -99,13 +99,17 @@ function issueKey(userId) { // replaces any earlier key for this member
 // ---- in-game bridge: the website queues scripts, the game polls for them and sends output back ----
 const bridges = new Map(), badKeys = new Map();
 const bridgeOf = (id) => { if (!bridges.has(id)) bridges.set(id, { jobs: [], out: [], seq: 0, jobSeq: 0, seen: 0, user: "" }); return bridges.get(id); };
-const canBridge = (id) => !!db.keys[id] && !!db.users[id]?.roblox && !db.users[id].paused;
+const TRIAL_MS = 12 * 3600 * 1000; // the free plan: a key that works for 12 hours
+const trialOf = (id) => { const t = db.trials[id]; return t && t.expires > Date.now() ? t : null; };
+const planOf = (s) => (s.access || db.redeemed[s.id]) ? "paid" : trialOf(s.id) ? "free" : "none";
+const keyOf = (id) => db.keys[id] || trialOf(id)?.key || null;
+const canBridge = (id) => !!keyOf(id) && !!db.users[id]?.roblox && !db.users[id].paused;
 function bridgeOwner(req, b) { // the in-game script proves itself with the AU key + the Roblox account linked to it
   const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",")[0], h = badKeys.get(ip);
   if (h && h.reset > Date.now() && h.n >= 30) fail(429, "Too many wrong keys. Wait 10 minutes.");
   const key = String(b.key || "").trim().toUpperCase(), names = [b.user, b.display].map((x) => String(x || "").toLowerCase());
-  for (const [id, k] of Object.entries(db.keys))
-    if (k === key && canBridge(id) && names.includes(String(db.users[id].roblox.name).toLowerCase())) return id;
+  for (const id of new Set([...Object.keys(db.keys), ...Object.keys(db.trials)]))
+    if ((db.keys[id] === key || trialOf(id)?.key === key) && canBridge(id) && names.includes(String(db.users[id].roblox.name).toLowerCase())) return id;
   if (h && h.reset > Date.now()) h.n++; else badKeys.set(ip, { n: 1, reset: Date.now() + 600000 });
   fail(401, "Bad key, or this Roblox account is not the one linked to it.");
 }
@@ -229,7 +233,23 @@ async function handle(req, res, url) {
   const s = await session(req); // everything below needs a signed-in group member
   const admin = () => s.admin || fail(403, "Admins only.");
   if (p === "/api/me") return me(s);
-  if (!s.access) fail(403, "Use /redeemkey in the Discord server with your key to unlock the dashboard.");
+  if (p === "/api/trial" && m === "POST") { // free plan: a key that works for 12 hours
+    if (planOf(s) === "paid") fail(400, "You already have the paid plan.");
+    if (!trialOf(s.id)) {
+      const part = () => crypto.randomBytes(3).toString("hex").toUpperCase();
+      db.trials[s.id] = { key: `AU-FREE-${part()}-${part()}`, expires: Date.now() + TRIAL_MS }; save();
+    }
+    return me(s);
+  }
+  if (p === "/api/redeem" && m === "POST") { // paid plan: the key an admin generated for this Discord account
+    const key = String((await readBody(req)).key || "").trim().toUpperCase();
+    if (!db.keys[s.id] || db.keys[s.id] !== key) fail(400, "That key is not valid for your Discord account.");
+    db.redeemed[s.id] = key; save();
+    return me(s);
+  }
+  const plan = planOf(s);
+  if (plan === "none") fail(403, "Pick a plan on the Get started page first.");
+  if (plan !== "paid" && (p.startsWith("/api/ctl/") || p === "/api/players" || p === "/api/act")) fail(403, "That is part of the paid plan.");
   if (p === "/api/roblox") { // details for the Whitelist page
     const r = db.users[s.id].roblox;
     if (!r) return { linked: false };
@@ -238,9 +258,9 @@ async function handle(req, res, url) {
       get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${encodeURIComponent(r.id)}&size=150x150&format=Png`)]);
     return { linked: true, id: r.id, name: info?.name || r.name, displayName: info?.displayName || r.name, created: info?.created || null,
       description: String(info?.description || "").slice(0, 300), avatar: thumb?.data?.[0]?.imageUrl || null,
-      whitelisted: canBridge(s.id), role: s.role, hasKey: !!db.keys[s.id] };
+      whitelisted: canBridge(s.id), role: s.role, hasKey: !!keyOf(s.id) };
   }
-  if (p === "/api/library") return { places: db.places, scripts: db.scripts };
+  if (p === "/api/library") return plan === "paid" ? { places: db.places, scripts: db.scripts } : { places: db.places.filter((x) => x.free), scripts: db.scripts.filter((x) => x.free) };
   if (p === "/api/name" && m === "POST") {
     db.users[s.id].displayName = String((await readBody(req)).name || "").trim().slice(0, 20) || s.username; save(); return me(s);
   }
@@ -249,18 +269,21 @@ async function handle(req, res, url) {
     if (!/^\d{1,19}$/.test(id)) fail(400, "Invalid Place ID.");
     if (m === "DELETE") db.places = db.places.filter((x) => x.id !== id);
     else {
-      const tag = String(b.tag || "").trim().slice(0, 24), have = db.places.find((x) => x.id === id);
-      if (have) have.tag = tag; else db.places.push({ id, tag });
+      const have = db.places.find((x) => x.id === id), tag = String(b.tag || "").trim().slice(0, 24);
+      if (have) { if ("tag" in b) have.tag = tag; if (typeof b.free === "boolean") have.free = b.free; }
+      else db.places.push({ id, tag, free: !!b.free });
     }
     save(); return { ok: true };
   }
   if (p === "/api/scripts" && (m === "POST" || m === "DELETE")) {
     admin(); const b = await readBody(req), n = String(b.n || "").trim().slice(0, 40);
-    if (m === "POST") {
+    if (m === "POST" && b.only) { // flip one script between free and paid
+      const x = db.scripts.find((y) => y.n === n); if (!x) fail(404, "No such script."); x.free = !!b.free;
+    } else if (m === "POST") {
       const code = String(b.s || "").slice(0, 20000);
       if (!n || !code.trim()) fail(400, "Add a name and the script.");
       if (db.scripts.some((x) => x.n === n)) fail(400, "That name is taken.");
-      db.scripts.push({ n, c: String(b.c || "").trim().slice(0, 20) || "General", d: String(b.d || "").slice(0, 120), s: code });
+      db.scripts.push({ n, c: String(b.c || "").trim().slice(0, 20) || "General", d: String(b.d || "").slice(0, 120), s: code, free: !!b.free });
     } else db.scripts = db.scripts.filter((x) => x.n !== n);
     save(); return { ok: true };
   }
@@ -301,6 +324,8 @@ async function handle(req, res, url) {
     if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
     const b = await readBody(req), code = String(b.code || "").slice(0, 60000), br = bridgeOf(s.id);
     if (!code.trim()) fail(400, "Type a script first.");
+    if (plan !== "paid" && !db.scripts.some((x) => x.free && String(x.s).trim() === code.trim()))
+      fail(403, "The free plan can only run the free scripts from the Script Hub. Load one there.");
     if (br.jobs.length >= 10) fail(429, "Too many scripts waiting. Is the game connected?");
     const job = { id: ++br.jobSeq, name: String(b.name || "script").slice(0, 40), code };
     br.jobs.push(job);
@@ -322,19 +347,6 @@ async function handle(req, res, url) {
     if (br.jobs.length >= 10) fail(429, "Too many actions waiting. Is the game connected?");
     br.jobs.push({ id: ++br.jobSeq, name: action, code: ACTIONS[action].split("__NAME__").join(name) });
     return { ok: true, online: Date.now() - br.seen < 8000 };
-  }
-  if (p === "/api/flags") { // admin-only log of players reported as exploiters
-    admin();
-    if (m === "POST") {
-      const b = await readBody(req), name = String(b.name || "");
-      if (!/^\w{3,20}$/.test(name)) fail(400, "Bad player name.");
-      db.flags.unshift({ name, userId: Number(b.userId) || 0, reason: String(b.reason || "").trim().slice(0, 100) || "No reason given",
-        by: s.username || s.id, at: Date.now() });
-      if (db.flags.length > 300) db.flags.length = 300;
-      save(); return { ok: true };
-    }
-    if (m === "DELETE") { const b = await readBody(req); db.flags = db.flags.filter((f) => f.at !== Number(b.at)); save(); return { ok: true }; }
-    return { flags: db.flags };
   }
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");

@@ -15,6 +15,8 @@ const pushStore = async () => {
   if (!store.enabled || !storeOk) return;
   try { await store.set(STORE_KEY, JSON.stringify(db)); } catch (e) { console.error("Could not save to the store:", e.message); }
 };
+const normPlaces = () => { db.places = (db.places || []).map((p) => (typeof p === "string" ? { id: p, tag: "" } : { id: String(p.id), tag: String(p.tag || "") })); };
+normPlaces();
 const save = () => {
   try { fs.writeFileSync(DB + ".tmp", JSON.stringify(db, null, 1)); fs.renameSync(DB + ".tmp", DB); } catch (e) { console.error("Could not write data.json:", e.message); }
   if (store.enabled && !pushTimer) pushTimer = setTimeout(pushStore, 300);
@@ -22,7 +24,7 @@ const save = () => {
 async function loadStore() { // returns true when the store answered
   try {
     const raw = await store.get(STORE_KEY);
-    if (raw) Object.assign(db, JSON.parse(raw)); // saved data wins over the seed file
+    if (raw) { Object.assign(db, JSON.parse(raw)); normPlaces(); } // saved data wins over the seed file
     storeOk = true;
     if (!raw) await pushStore(); // first run: put what we have there
     console.log(raw ? "Loaded saved data from the store." : "Store was empty, saved the starting data.");
@@ -179,10 +181,15 @@ async function handle(req, res, url) {
   if (p === "/api/name" && m === "POST") {
     db.users[s.id].displayName = String((await readBody(req)).name || "").trim().slice(0, 20) || s.username; save(); return me(s);
   }
-  if (p === "/api/places" && (m === "POST" || m === "DELETE")) {
-    admin(); const id = String((await readBody(req)).id);
+  if (p === "/api/places" && (m === "POST" || m === "DELETE")) { // admins only: add a game, change its tag, or remove it
+    admin(); const b = await readBody(req), id = String(b.id);
     if (!/^\d{1,19}$/.test(id)) fail(400, "Invalid Place ID.");
-    db.places = db.places.filter((x) => x !== id); if (m === "POST") db.places.push(id); save(); return { ok: true };
+    if (m === "DELETE") db.places = db.places.filter((x) => x.id !== id);
+    else {
+      const tag = String(b.tag || "").trim().slice(0, 24), have = db.places.find((x) => x.id === id);
+      if (have) have.tag = tag; else db.places.push({ id, tag });
+    }
+    save(); return { ok: true };
   }
   if (p === "/api/scripts" && (m === "POST" || m === "DELETE")) {
     admin(); const b = await readBody(req), n = String(b.n || "").trim().slice(0, 40);

@@ -158,6 +158,10 @@ select.field option{background:#1b150c}
 /* games + servers */
 .art svg,.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .art .live{position:absolute;left:10px;bottom:10px;z-index:1}
+.art .gtag{position:absolute;left:10px;top:10px;z-index:1;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#241600;background:linear-gradient(180deg,#ffe7ad,#e0aa4e);box-shadow:0 4px 14px -4px rgba(0,0,0,.6)}
+.adm{display:flex;gap:10px;flex-wrap:wrap}
+.adm .field{flex:1 1 160px}
+textarea.field{width:100%;min-height:120px;font:13px var(--mono);resize:vertical}
 .live{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600;background:rgba(0,0,0,.62);border:1px solid var(--edge);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-variant-numeric:tabular-nums}
 .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);animation:blink 1.8s ease-in-out infinite;flex:none}
 @keyframes blink{50%{opacity:.35}}
@@ -360,6 +364,7 @@ body.calm *{animation:none!important;transition:none!important}
       <div class="view" id="gList">
         <form class="card glass bar" id="gf" hidden>
           <input class="field" id="pid" inputmode="numeric" placeholder="Roblox Place ID or game link" aria-label="Roblox Place ID or game link">
+          <input class="field" id="ptag" maxlength="24" placeholder="Tag (optional)" aria-label="Game tag" style="flex:0 1 160px">
           <button class="btn gold">Add game</button>
           <span id="gerr" role="alert" style="color:var(--bad);flex-basis:100%" hidden></span>
         </form>
@@ -420,6 +425,13 @@ body.calm *{animation:none!important;transition:none!important}
     </div>
 
     <div class="view" data-view="scripthub" hidden>
+      <form class="card glass" id="sf" hidden>
+        <h2>Add a script</h2>
+        <div class="adm"><input class="field" id="sn" maxlength="40" placeholder="Name" aria-label="Script name"><input class="field" id="sc" maxlength="20" placeholder="Category" aria-label="Category"></div>
+        <input class="field" id="sd" maxlength="120" placeholder="Short description" aria-label="Description" style="width:100%;margin-top:10px">
+        <textarea class="field" id="ss" spellcheck="false" placeholder="Paste the script here" aria-label="Script code" style="margin-top:10px"></textarea>
+        <div class="bar" style="margin-top:10px"><button class="btn gold">Add script</button><span id="serr" role="alert" style="color:var(--bad)" hidden></span></div>
+      </form>
       <div class="bar"><input class="field" id="sq" type="search" placeholder="Search scripts" aria-label="Search scripts"></div>
       <div class="chips" id="cats"></div>
       <div class="grid" id="scripts"></div>
@@ -447,6 +459,7 @@ body.calm *{animation:none!important;transition:none!important}
   <button class="btn" data-m="copy">Copy game link</button>
   <code id="mLink" hidden></code>
   <button class="btn" data-m="exec">Open in executor</button>
+  <button class="btn" data-m="tag">Edit tag</button>
   <button class="btn bad" data-m="remove">Remove game</button>
   <button class="btn" data-m="close">Cancel</button>
 </div></div>
@@ -474,17 +487,12 @@ const GAMES=[
  {n:'Racing Track',c:'Racing',a:'linear-gradient(135deg,#b4513a,#200c08)'},
  {n:'Building Baseplate',c:'Sandbox',a:'linear-gradient(135deg,#4a7392,#0c141c)'},
  {n:'Food Stall Sim',c:'Simulator',a:'linear-gradient(135deg,#c9913a,#2a2008)'}];
-const SCRIPTS=[
- {n:'Hello World',c:'Basics',d:'Prints a message to the output.',s:'print("Hello from AU V3")'},
- {n:'Spawn a Part',c:'Building',d:'Creates an anchored gold block in the workspace.',s:'local part = Instance.new("Part")\npart.Size = Vector3.new(4, 4, 4)\npart.Position = Vector3.new(0, 10, 0)\npart.Color = Color3.fromRGB(255, 214, 130)\npart.Anchored = true\npart.Parent = workspace'},
- {n:'Day and Night Cycle',c:'World',d:'Moves the clock forward continuously.',s:'local Lighting = game:GetService("Lighting")\n\nwhile true do\n    Lighting.ClockTime += 0.05\n    task.wait(0.1)\nend'},
- {n:'Player Welcome',c:'Players',d:'Greets each player who joins.',s:'local Players = game:GetService("Players")\n\nPlayers.PlayerAdded:Connect(function(player)\n    print("Welcome, " .. player.Name)\nend)'},
- {n:'Coin Leaderboard',c:'Players',d:'Adds a Coins value to the leaderboard.',s:'local Players = game:GetService("Players")\n\nPlayers.PlayerAdded:Connect(function(player)\n    local stats = Instance.new("Folder")\n    stats.Name = "leaderstats"\n    stats.Parent = player\n\n    local coins = Instance.new("IntValue")\n    coins.Name = "Coins"\n    coins.Parent = stats\nend)'},
- {n:'Color Fade Part',c:'Building',d:'Cycles a part through colors.',s:'local part = workspace:WaitForChild("Part")\n\nlocal hue = 0\nwhile part.Parent do\n    hue = (hue + 0.01) % 1\n    part.Color = Color3.fromHSV(hue, 0.7, 1)\n    task.wait(0.05)\nend'}];
+let SCRIPTS=[]; // loaded from the server library
 const KEY='au-v3';
 const fresh=()=>({name:'DemoUser',blur:28,calm:false,size:13.5,auto:false,tab:0,target:'',places:[],
  tabs:[{n:'Script 1',s:'print("Hello from AU")'}],
  wl:[{n:'ExampleAdmin',r:'Admin',on:true},{n:'ExampleMember',r:'Member',on:true},{n:'ExamplePaused',r:'Premium',on:false}]});
+let ME=null,shown=false;
 let st=fresh();
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tabs)&&s.tabs.length&&Array.isArray(s.wl))st=Object.assign(fresh(),s)}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
@@ -571,11 +579,21 @@ async function api(path){
  const r=await fetch(path);const j=await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(j.error||'Could not reach the live data server.');return j;
 }
-async function liveGame(id){const g=await api('api/game?placeId='+id);return {id,n:g.name,c:'Place '+id,a:'#2a1d0c',thumb:g.thumb,playing:g.playing,max:g.maxPlayers,servers:null}}
+async function call(method,path,body){
+ const r=await fetch(path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(j.error||'Request failed.');return j;
+}
+let PLACES=[];
+const isAdmin=()=>!!(ME&&ME.admin);
+async function liveGame(id,tag){const g=await api('api/game?placeId='+id);return {id,n:g.name,c:tag||'',tag:tag||'',a:'#2a1d0c',thumb:g.thumb,playing:g.playing,max:g.maxPlayers,servers:null}}
+async function loadLibrary(){
+ try{const lib=await api('api/library');PLACES=lib.places||[];SCRIPTS=lib.scripts||[];hub();counts()}catch(e){toast(e.message)}
+ await loadLive();
+}
 async function loadLive(){
  if(!LIVE||busy)return;busy=true;
  try{
-  LIST=await Promise.all(st.places.map(id=>liveGame(id).catch(e=>{const old=LIST.find(g=>g.id===id);return old||{id,n:'Place '+id,c:e.message,a:'#2a1d0c',playing:null,servers:null}})));
+  LIST=await Promise.all(PLACES.map(p=>liveGame(p.id,p.tag).catch(e=>{const old=LIST.find(g=>g.id===p.id);return old?{...old,tag:p.tag,c:p.tag}:{id:p.id,n:'Game',c:p.tag,tag:p.tag,a:'#2a1d0c',playing:null,servers:null}})));
   if(open){const id=open;const j=await api('api/servers?placeId='+id).catch(e=>({error:e.message}));const g=LIST.find(x=>x.id===id);if(g){g.servers=j.servers||[];g.err=j.error||'';g.more=j.more}}
  }finally{busy=false;games()}
 }
@@ -585,8 +603,8 @@ function games(){
  $('tPlayers').textContent=num(total);$('tGames').textContent=LIST.length;
  $('tServers').textContent=LIVE?(sel&&sel.servers?num(sel.servers.length)+(sel.more?'+':''):'–'):LIST.reduce((t,g)=>t+g.servers.length,0);
  $('tServersL').textContent=LIVE?'Servers in selected game':'Servers open';
- $('gnote').textContent=LIVE?'Tap a game to join. Press and hold (or right-click) for servers and more. Live Roblox data, refreshed about every 30 seconds.':'Tap a game to join. Press and hold (or right-click) for servers and more. Games and numbers here are simulated examples.';
- $('gf').hidden=!LIVE;counts();
+ $('gnote').textContent=LIVE?'Tap a game to join. Press and hold (or right-click) for servers and more. Live Roblox data, refreshed about every 30 seconds.':'Open the website from its server to see live games.';
+ $('gf').hidden=!(LIVE&&isAdmin());$('sf').hidden=!isAdmin();counts();
  $('gList').hidden=!!sel;$('gServers').hidden=!sel;
  if(sel){
   $('sName2').textContent=sel.n;$('sCount').textContent=sel.playing==null?'Unavailable':num(sel.playing)+' playing';
@@ -596,8 +614,8 @@ function games(){
    return `<div class="srv glass lit"><div class="art" style="--a:${sel.a}">${art(sel)}</div><div style="min-width:0"><b>Server ${i+1}</b> <span class="sub">#${esc(String(s.id).slice(0,8))}</span><div class="meter"><i style="width:${pct}%"></i></div><span class="sub">${num(s.playing)} / ${num(s.maxPlayers)} players${s.ping?' · '+Math.round(s.ping)+' ms':''}</span></div>${join}</div>`}).join('')||'<div class="empty glass">No public servers are running right now.</div>';
   return;
  }
- const q=$('gq').value.trim().toLowerCase(),L=LIST.filter(g=>(g.n+' '+g.c).toLowerCase().includes(q));
- $('ggrid').innerHTML=L.map(g=>`<a class="game glass lit" data-id="${g.id}" draggable="false" ${LIVE?`href="${joinLink(g)}" target="_blank" rel="noopener"`:'href="#games"'} aria-label="Join ${esc(g.n)}. Hold for more options."><div class="art" style="--a:${g.a}">${art(g)}<span class="live">${playing(g)}</span></div><div class="in"><h3>${esc(g.n)}</h3><span class="sub">${esc(g.c)}${LIVE?'':' · example place'}</span></div></a>`).join('')||`<div class="empty glass">${LIVE&&!st.places.length?'Add your first game with its Place ID above.':LIVE&&busy?'Loading games…':'No games match that search.'}</div>`;
+ const q=$('gq').value.trim().toLowerCase(),L=LIST.filter(g=>(g.n+' '+(g.tag||'')).toLowerCase().includes(q));
+ $('ggrid').innerHTML=L.map(g=>`<a class="game glass lit" data-id="${g.id}" draggable="false" ${LIVE?`href="${joinLink(g)}" target="_blank" rel="noopener"`:'href="#games"'} aria-label="Join ${esc(g.n)}. Hold for more options."><div class="art" style="--a:${g.a}">${art(g)}${g.tag?`<span class="gtag">${esc(g.tag)}</span>`:''}<span class="live">${playing(g)}</span></div><div class="in"><h3>${esc(g.n)}</h3></div></a>`).join('')||`<div class="empty glass">${LIVE&&!PLACES.length?(isAdmin()?'Add your first game with its Place ID above.':'No games have been added yet.'):LIVE&&busy?'Loading games…':'No games match that search.'}</div>`;
 }
 $('gq').oninput=games;
 const playing=g=>g.playing==null?'Unavailable':num(g.playing)+' playing';
@@ -606,8 +624,8 @@ function joined(g){note('Joined '+g.n+(LIVE?'':' (example)'));toast(LIVE?'Openin
 function showServers(id){open=id;games();if(LIVE){find(id).servers=null;games();busy=false;loadLive()}scrollTo(0,0)}
 function openMenu(id){
  const g=find(id);if(!g)return;menuId=id;rmArm=false;menuFrom=id;
- $('mArt').style.setProperty('--a',g.a);$('mArt').innerHTML=art(g);$('mName').textContent=g.n;$('mInfo').textContent=playing(g)+' · '+g.c;
- $('mLink').hidden=true;const rm=document.querySelector('[data-m=remove]');rm.hidden=!LIVE;rm.textContent='Remove game';
+ $('mArt').style.setProperty('--a',g.a);$('mArt').innerHTML=art(g);$('mName').textContent=g.n;$('mInfo').textContent=playing(g)+(g.tag?' · '+g.tag:'');
+ $('mLink').hidden=true;const rm=document.querySelector('[data-m=remove]');rm.hidden=!(LIVE&&isAdmin());rm.textContent='Remove game';document.querySelector('[data-m=tag]').hidden=!(LIVE&&isAdmin());
  $('veil').hidden=false;document.querySelector('[data-m=join]').focus({preventScroll:true});
 }
 function closeMenu(){if($('veil').hidden)return;$('veil').hidden=true;menuId=null;const c=document.querySelector(`.game[data-id="${menuFrom}"]`);if(c)c.focus({preventScroll:true})}
@@ -645,7 +663,11 @@ $('veil').addEventListener('click',e=>{
  else if(a==='exec'){st.target=g.n;save();tabs();note('Selected '+g.n);closeMenu();location.hash='executor'}
  else if(a==='remove'){
   if(!rmArm){rmArm=true;b.textContent='Confirm remove';return}
-  st.places=st.places.filter(x=>x!==g.id);LIST=LIST.filter(x=>x!==g);save();closeMenu();games();toast('Game removed');
+  call('DELETE','api/places',{id:g.id}).then(()=>{PLACES=PLACES.filter(x=>x.id!==g.id);LIST=LIST.filter(x=>x!==g);closeMenu();games();toast('Game removed')}).catch(e=>toast(e.message));
+ }
+ else if(a==='tag'){
+  const t=prompt('Tag for '+g.n+' (leave empty for none)',g.tag||'');if(t===null)return;
+  call('POST','api/places',{id:g.id,tag:t.trim()}).then(()=>{const p=PLACES.find(x=>x.id===g.id);if(p)p.tag=t.trim().slice(0,24);g.tag=g.c=t.trim().slice(0,24);closeMenu();games();toast('Tag saved')}).catch(e=>toast(e.message));
  }
 });
 addEventListener('keydown',e=>{
@@ -661,8 +683,9 @@ $('gf').onsubmit=async e=>{
  e.preventDefault();const v=$('pid').value.trim(),m=v.match(/^(\d{1,19})$/)||v.match(/roblox\.com\/(?:[a-z-]+\/)?games\/(\d{1,19})/i),err=$('gerr');
  const fail=t=>{err.textContent=t;err.hidden=false};err.hidden=true;
  if(!m)return fail('Enter a Place ID (numbers only) or a roblox.com/games link.');
- if(st.places.includes(m[1]))return fail('That game is already added.');
- try{const g=await liveGame(m[1]);if(st.places.includes(m[1]))return;st.places.push(m[1]);LIST.push(g);save();$('pid').value='';games();note('Added '+g.n)}catch(x){fail(x.message)}
+ if(PLACES.some(p=>p.id===m[1]))return fail('That game is already added.');
+ const tag=$('ptag').value.trim().slice(0,24);
+ try{const g=await liveGame(m[1],tag);await call('POST','api/places',{id:m[1],tag});PLACES.push({id:m[1],tag});LIST.push(g);$('pid').value='';$('ptag').value='';games();note('Added '+g.n)}catch(x){fail(x.message)}
 };
 /* keep counters moving */
 setInterval(()=>{
@@ -680,21 +703,28 @@ let cat='All';
 function hub(){
  $('cats').innerHTML=['All',...new Set(SCRIPTS.map(s=>s.c))].map(c=>`<button class="btn sm" aria-pressed="${c===cat}" data-cat="${c}">${c}</button>`).join('');
  const q=$('sq').value.trim().toLowerCase(),L=SCRIPTS.filter(s=>(cat==='All'||s.c===cat)&&(s.n+' '+s.d).toLowerCase().includes(q));
- $('scripts').innerHTML=L.map(s=>`<article class="script glass lit"><span class="tag" style="align-self:flex-start">${s.c}</span><h3>${s.n}</h3><p class="sub">${s.d}</p><div class="row"><button class="btn sm gold" data-load="${s.n}">Load into executor</button><button class="btn sm" data-copy="${s.n}">Copy</button></div></article>`).join('')||'<div class="empty glass">No scripts match. Try another search or category.</div>';
+ $('scripts').innerHTML=L.map(s=>`<article class="script glass lit"><span class="tag" style="align-self:flex-start">${s.c}</span><h3>${s.n}</h3><p class="sub">${s.d}</p><div class="row"><button class="btn sm gold" data-load="${esc(s.n)}">Load into executor</button><button class="btn sm" data-copy="${esc(s.n)}">Copy</button>${isAdmin()?`<button class="btn sm bad" data-del="${esc(s.n)}">Remove</button>`:''}</div></article>`).join('')||'<div class="empty glass">No scripts match. Try another search or category.</div>';
 }
 function copy(text,el){
  const fail=()=>{const r=document.createRange();r.selectNodeContents(el||$('key'));getSelection().removeAllRanges();getSelection().addRange(r);toast('Copy was blocked. Select the text and copy it.')};
  try{navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}catch(e){fail()}
 }
 $('sq').oninput=hub;
+$('sf').onsubmit=async e=>{
+ e.preventDefault();const err=$('serr');err.hidden=true;
+ const body={n:$('sn').value.trim(),c:$('sc').value.trim(),d:$('sd').value.trim(),s:$('ss').value};
+ try{await call('POST','api/scripts',body);SCRIPTS.push({n:body.n.slice(0,40),c:body.c.slice(0,20)||'General',d:body.d.slice(0,120),s:body.s});['sn','sc','sd','ss'].forEach(i=>$(i).value='');hub();counts();toast('Script added')}catch(x){err.textContent=x.message;err.hidden=false}
+};
 $('cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(b){cat=b.dataset.cat;hub()}};
 $('scripts').onclick=e=>{
- const b=e.target.closest('button');if(!b)return;const s=SCRIPTS.find(x=>x.n===(b.dataset.load||b.dataset.copy));
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.del){if(!confirm('Remove "'+b.dataset.del+'"?'))return;call('DELETE','api/scripts',{n:b.dataset.del}).then(()=>{SCRIPTS=SCRIPTS.filter(x=>x.n!==b.dataset.del);hub();counts();toast('Script removed')}).catch(x=>toast(x.message));return}
+ const s=SCRIPTS.find(x=>x.n===(b.dataset.load||b.dataset.copy));
  if(b.dataset.copy)copy(s.s);else if(addTab(s.n,s.s)){note('Loaded '+s.n);toast('Loaded '+s.n);location.hash='executor'}
 };
 
 /* signed-in user */
-let ME=null,shown=false;
+
 const MASK='AU-••••••-••••••-••••••';
 function keyText(){$('key').textContent=!ME||!ME.key?'No key yet':shown?ME.key:MASK;$('show').textContent=shown?'Hide':'Show'}
 window.auSetUser=u=>{
@@ -795,7 +825,7 @@ function syncAuth(){
  if(SIGNED&&!ACCESS){note.hidden=false;note.textContent='You are signed in. Run /redeemkey in the Discord server with your key to unlock the dashboard, then reload this page.'}
  else note.hidden=true;
 }
-window.auAccess=u=>{SIGNED=!!u;ACCESS=!!(u&&u.access);syncAuth();if(ACCESS&&WANT&&location.hash==='#home'){location.hash=WANT}else route();if(ACCESS)loadLive()};
+window.auAccess=u=>{SIGNED=!!u;ACCESS=!!(u&&u.access);syncAuth();if(ACCESS&&WANT&&location.hash==='#home'){location.hash=WANT}else route();if(ACCESS)loadLibrary()};
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-dash]');if(!b)return;
  if(ACCESS)location.hash='account';else if(SIGNED){syncAuth();toast('Run /redeemkey in Discord to unlock the dashboard')}else window.auShowGate();
@@ -836,7 +866,7 @@ addEventListener('pointermove',e=>{
 const line='print("Hello from AU")';let k=matchMedia('(prefers-reduced-motion: reduce)').matches?line.length:6;
 (function type(){$('typed').innerHTML=hl(line.slice(0,k));if(k<line.length){k++;setTimeout(type,110)}})();
 
-fill();apply();tabs();games();hub();route();loadLive();
+fill();apply();tabs();games();hub();route();
 })();
 </script>
 

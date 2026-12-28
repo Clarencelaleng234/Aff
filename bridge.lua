@@ -572,6 +572,30 @@ task.spawn(function()
 	end
 end)
 
+-- live player list for the website's Players tab
+task.spawn(function()
+	while running do
+		if KEY ~= "" and connected then
+			local list = {}
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p ~= player then
+					local ch = p.Character
+					local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+					table.insert(list, {
+						name = p.Name,
+						display = p.DisplayName,
+						id = p.UserId,
+						hp = hum and hum.Health or 0,
+						team = p.Team and p.Team.Name or "",
+					})
+				end
+			end
+			post("/api/bridge/players", ident({ players = list }))
+		end
+		task.wait(3)
+	end
+end)
+
 env.AUBridgeCleanup = function()
 	running = false
 	for _, c in ipairs(conns) do

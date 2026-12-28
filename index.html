@@ -242,6 +242,9 @@ body.calm *{animation:none!important;transition:none!important}
 }
 .home-btn{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.plist{display:grid;gap:8px}.prow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04)}
+.prow .who{flex:1 1 150px;min-width:0}.prow .who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prow .who span{font-size:12px;opacity:.65}
+.prow .btn{padding:6px 10px}
 </style>
 <style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
@@ -324,6 +327,7 @@ body.calm *{animation:none!important;transition:none!important}
     <a href="#games"><svg class="i"><use href="#s-game"/></svg><span>Games</span></a>
     <a href="#executor"><svg class="i"><use href="#s-code"/></svg><span>Executor</span></a>
     <a href="#controller"><svg class="i"><use href="#s-hub"/></svg><span>Controller</span></a>
+    <a href="#players"><svg class="i"><use href="#s-user"/></svg><span>Players</span></a>
     <a href="#whitelist"><svg class="i"><use href="#s-shield"/></svg><span>Whitelist</span></a>
     <a href="#scripthub"><svg class="i"><use href="#s-hub"/></svg><span>Scripts</span></a>
     <a href="#preferences"><svg class="i"><use href="#s-gear"/></svg><span>Settings</span></a>
@@ -407,6 +411,16 @@ body.calm *{animation:none!important;transition:none!important}
         <div class="bar" style="margin-top:10px"><button class="btn sm gold" id="cApply">Apply</button><button class="btn sm" id="cFormOff">Formation off</button><button class="btn sm" id="cGuardOn">Bodyguards on</button><button class="btn sm" id="cGuardOff">Bodyguards off</button></div>
       </div>
       <div class="card glass"><h2>Console</h2><ul class="out" id="cLog"></ul></div>
+    </div>
+
+    <div class="view" data-view="players" hidden>
+      <div class="card glass"><h2>Players <span class="sub" id="pStat">game not connected</span></h2>
+        <p class="sub">Everyone in your current Roblox server. Run the AU script in game so it can report the list.</p>
+        <div id="pList" class="plist"><span class="sub">No players yet.</span></div>
+        <div class="bar" style="margin-top:12px"><button class="btn sm" id="pUnview">Stop viewing</button></div>
+      </div>
+      <div class="card glass" id="pFlagCard" hidden><h2>Exploiter reports</h2><ul class="out" id="pFlags"></ul></div>
+      <div class="card glass"><h2>Console</h2><ul class="out" id="pLog"></ul></div>
     </div>
 
     <div class="view" data-view="whitelist" hidden>
@@ -844,7 +858,7 @@ async function loadRoblox(){
 }
 
 /* routing */
-const TITLES={account:'Account',games:'Games',executor:'Executor',controller:'Controller',whitelist:'Whitelist',scripthub:'Script Hub',preferences:'Settings'};
+const TITLES={account:'Account',games:'Games',executor:'Executor',controller:'Controller',players:'Players',whitelist:'Whitelist',scripthub:'Script Hub',preferences:'Settings'};
 function route(){
  let h=location.hash.slice(1);
  if(h in TITLES&&!ACCESS){WANT=h;history.replaceState(null,'',location.pathname+location.search+'#home');h='home'}
@@ -853,6 +867,31 @@ function route(){
  if(d){$$('[data-view]').forEach(v=>v.hidden=v.dataset.view!==h);$$('.side a:not(.brand):not(.back)').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));$('title').textContent=TITLES[h];if(h==='executor')paint()}
  scrollTo(0,0);
 }
+
+/* players tab */
+const plog=(m,k)=>log('pLog',(k==='err'?'[error] ':'')+m);
+let PL=[],plTimer=0;
+function plPaint(){
+ $('pList').innerHTML=PL.map(p=>`<div class="prow" data-n="${esc(p.name)}"><div class="who"><b>${esc(p.display)}</b><span>@${esc(p.name)}${p.team?' · '+esc(p.team):''} · ${p.hp} hp</span></div><button class="btn sm" data-a="view">View</button><button class="btn sm" data-a="goto">Goto</button><button class="btn sm" data-a="arrest">Arrest</button>${isAdmin()?`<button class="btn sm" data-a="flag" data-id="${p.id}">Flag</button>`:''}</div>`).join('')||'<span class="sub">No players yet.</span>';
+}
+async function plLoad(){
+ try{const r=await api('api/players');PL=r.players||[];$('pStat').textContent=r.online?PL.length+' in server':'game not connected';plPaint()}catch(e){$('pStat').textContent=e.message}
+}
+async function flagsLoad(){
+ if(!isAdmin())return;$('pFlagCard').hidden=false;
+ try{const r=await api('api/flags');$('pFlags').innerHTML=(r.flags||[]).map(f=>`<li class="ok">${esc(new Date(f.at).toLocaleString())} · ${esc(f.name)} (${f.userId}) · ${esc(f.reason)} · by ${esc(f.by)} <button class="btn sm" data-del="${f.at}">Remove</button></li>`).join('')||'<li>No reports yet.</li>'}catch(e){plog(e.message,'err')}
+}
+$('pList').onclick=async e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;const n=b.closest('.prow').dataset.n,a=b.dataset.a;
+ try{
+  if(a==='flag'){const reason=prompt('Why are you flagging '+n+'?');if(reason===null)return;await call('POST','api/flags',{name:n,userId:b.dataset.id,reason});plog('Flagged '+n);flagsLoad();return}
+  await call('POST','api/act',{name:n,action:a});plog(a+' '+n+' sent')
+ }catch(x){plog(x.message,'err')}
+};
+$('pUnview').onclick=()=>call('POST','api/act',{name:'aaa',action:'unview'}).then(()=>plog('Camera reset')).catch(x=>plog(x.message,'err'));
+$('pFlags').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;try{await call('DELETE','api/flags',{at:b.dataset.del});flagsLoad()}catch(x){plog(x.message,'err')}};
+setInterval(()=>{if(location.hash==='#players'&&ACCESS)plLoad()},4000);
+addEventListener('hashchange',()=>{if(location.hash==='#players'&&ACCESS){plLoad();flagsLoad()}});
 addEventListener('hashchange',route);
 $$('[data-scroll]').forEach(b=>b.onclick=()=>$(b.dataset.scroll).scrollIntoView({behavior:'smooth'}));
 const video=document.querySelector('video');addEventListener('hashchange',()=>{if(location.hash.slice(1) in TITLES)video.pause()});

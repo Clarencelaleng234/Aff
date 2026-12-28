@@ -5,7 +5,7 @@ const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832"
 const ACCESS_ROLE_ID = process.env.DISCORD_ACCESS_ROLE_ID || "1586795718033547294"; // given by /redeemkey, opens the dashboard // members with this role are admins
 const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
 const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
-const db = { users: {}, keys: {}, places: [], scripts: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
+const db = { users: {}, keys: {}, places: [], scripts: [], flags: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
 // Keys and Roblox links also live in a Redis-style store (Render Key Value) so they survive redeploys.
 const store = require("./store");
 const STORE_KEY = "au:db";
@@ -110,6 +110,59 @@ function bridgeOwner(req, b) { // the in-game script proves itself with the AU k
   fail(401, "Bad key, or this Roblox account is not the one linked to it.");
 }
 
+// Lua run in the game for the Players tab. The player name is checked to be letters, digits or _ before it is put in.
+const ACTIONS = {
+  goto: String.raw`local P=game:GetService("Players");local t=P:FindFirstChild("__NAME__");local me=P.LocalPlayer
+if t and t.Character and me.Character then me.Character:PivotTo(t.Character:GetPivot());print("went to "..t.Name) else print("player not found") end`,
+  view: String.raw`local P=game:GetService("Players");local t=P:FindFirstChild("__NAME__");local h=t and t.Character and t.Character:FindFirstChildOfClass("Humanoid")
+if h then workspace.CurrentCamera.CameraSubject=h;print("viewing "..t.Name) else print("player not found") end`,
+  unview: String.raw`local h=game:GetService("Players").LocalPlayer.Character and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+if h then workspace.CurrentCamera.CameraSubject=h;print("camera back to you") end`,
+  arrest: String.raw`local Players,RS,Teams=game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("Teams")
+local lp=Players.LocalPlayer;local target=Players:FindFirstChild("__NAME__")
+local function hrp() local c=lp.Character return c and c:FindFirstChild("HumanoidRootPart") end
+local function ff(c) return c and c:FindFirstChild("ForceField")~=nil end
+if not target then print("player not found") return end
+local tc=target.Character;if not tc or not tc:FindFirstChild("HumanoidRootPart") then print("target has no character") return end
+if not tc:GetAttribute("Hostile") then print("can't arrest "..target.Name..": not hostile") return end
+local neutral=Teams:FindFirstChild("Neutral") or Teams:FindFirstChild("Civilian")
+local function change(name)
+  local rf=RS.Remotes.RequestTeamChange
+  if name=="Neutral" then if neutral then rf:InvokeServer(neutral,1) end return true end
+  local jn=(name=="Guards") and "Guards" or "Inmates";local jt=Teams:FindFirstChild(jn);if not jt then return false end
+  local n=0
+  repeat n=n+1;rf:InvokeServer(neutral,1);rf:InvokeServer(jt,1);task.wait(0.1) until (lp.Team and lp.Team.Name==jn) or n>=40
+  if not (lp.Team and lp.Team.Name==jn) then print("couldn't join "..jn) return false end
+  if name=="Criminals" then
+    task.wait(0.1);local h=hrp();if h then local og=h.CFrame;h.CFrame=CFrame.new(-975,108,2071)
+      local t0=os.clock();repeat task.wait() until (lp.Team and lp.Team.Name=="Criminals" and not ff(lp.Character)) or os.clock()-t0>10
+      if h.Parent then h.CFrame=og end end
+  end
+  return true
+end
+local orig=(lp.Team and lp.Team.Name) or "Inmates"
+print("arresting "..target.Name.."...")
+if orig~="Guards" then
+  if not change("Guards") then return end
+  local t0=os.clock();repeat task.wait(0.1) until (lp:FindFirstChild("Backpack") and lp.Backpack:FindFirstChild("Handcuffs")) or os.clock()-t0>10
+end
+tc=target.Character;local th=tc and tc:FindFirstChild("HumanoidRootPart");local hp=hrp();local my=lp.Character
+if not th or not hp or not my then print("character missing") return end
+if ff(tc) then local t0=os.clock();repeat task.wait(0.1) until not ff(tc) or os.clock()-t0>20 or target.Parent~=Players end
+if target.Parent~=Players then return end
+local ogCf=hp.CFrame
+for _,v in ipairs(my:GetChildren()) do if v:IsA("Tool") then v.Parent=lp.Backpack end end
+if not my:FindFirstChild("Handcuffs") then local c=lp.Backpack:FindFirstChild("Handcuffs");if not c then print("no handcuffs") return end c.Parent=my end
+for _=1,10 do
+  pcall(function() RS.Remotes.ArrestPlayer:InvokeServer(target,1) end)
+  if hp.Parent and th.Parent then hp.CFrame=th.CFrame end
+  task.wait()
+end
+if orig~="Guards" then change(orig);local t0=os.clock();repeat task.wait() until hrp() or os.clock()-t0>10 end
+local nh=hrp();if nh then nh.CFrame=ogCf end
+print("arrest finished: "..target.Name)`,
+};
+
 async function handle(req, res, url) {
   const p = url.pathname, m = req.method;
   if (p === "/api/login/start" && m === "POST") {
@@ -160,6 +213,16 @@ async function handle(req, res, url) {
     for (const line of (Array.isArray(b.lines) ? b.lines : []).slice(0, 50))
       br.out.push({ n: ++br.seq, job: Number(b.job) || 0, kind: ["ok", "err"].includes(b.kind) ? b.kind : "", msg: String(line).slice(0, 400) });
     if (br.out.length > 200) br.out.splice(0, br.out.length - 200);
+    return { ok: true };
+  }
+
+  if (p === "/api/bridge/players" && m === "POST") { // from the game: who is in the server
+    const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
+    br.seen = Date.now();
+    br.players = (Array.isArray(b.players) ? b.players : []).slice(0, 80).map((x) => ({
+      name: String(x.name || "").slice(0, 20), display: String(x.display || "").slice(0, 30), id: Number(x.id) || 0,
+      hp: Math.max(0, Math.round(Number(x.hp) || 0)), team: String(x.team || "").slice(0, 20) })).filter((x) => /^\w{3,20}$/.test(x.name));
+    br.playersAt = Date.now();
     return { ok: true };
   }
 
@@ -246,6 +309,32 @@ async function handle(req, res, url) {
   if (p === "/api/bridge") { // website reads status and output
     const br = bridgeOf(s.id), since = Number(url.searchParams.get("since")) || 0;
     return { online: Date.now() - br.seen < 8000, user: br.user, waiting: br.jobs.length, out: br.out.filter((o) => o.n > since), seq: br.seq };
+  }
+  if (p === "/api/players") { // website: the live player list from the game
+    const br = bridgeOf(s.id), fresh = Date.now() - (br.playersAt || 0) < 15000;
+    return { online: Date.now() - br.seen < 8000, players: fresh ? br.players || [] : [] };
+  }
+  if (p === "/api/act" && m === "POST") { // website -> game: a fixed set of actions on one player
+    if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
+    const b = await readBody(req), name = String(b.name || ""), action = String(b.action || ""), br = bridgeOf(s.id);
+    if (!/^\w{3,20}$/.test(name)) fail(400, "Bad player name.");
+    if (!ACTIONS[action]) fail(400, "Unknown action.");
+    if (br.jobs.length >= 10) fail(429, "Too many actions waiting. Is the game connected?");
+    br.jobs.push({ id: ++br.jobSeq, name: action, code: ACTIONS[action].split("__NAME__").join(name) });
+    return { ok: true, online: Date.now() - br.seen < 8000 };
+  }
+  if (p === "/api/flags") { // admin-only log of players reported as exploiters
+    admin();
+    if (m === "POST") {
+      const b = await readBody(req), name = String(b.name || "");
+      if (!/^\w{3,20}$/.test(name)) fail(400, "Bad player name.");
+      db.flags.unshift({ name, userId: Number(b.userId) || 0, reason: String(b.reason || "").trim().slice(0, 100) || "No reason given",
+        by: s.username || s.id, at: Date.now() });
+      if (db.flags.length > 300) db.flags.length = 300;
+      save(); return { ok: true };
+    }
+    if (m === "DELETE") { const b = await readBody(req); db.flags = db.flags.filter((f) => f.at !== Number(b.at)); save(); return { ok: true }; }
+    return { flags: db.flags };
   }
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");

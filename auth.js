@@ -5,7 +5,7 @@ const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832"
 const ACCESS_ROLE_ID = process.env.DISCORD_ACCESS_ROLE_ID || "1586795718033547294"; // given by /redeemkey, opens the dashboard // members with this role are admins
 const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
 const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
-const db = { users: {}, keys: {}, places: [], scripts: [], trials: {}, redeemed: {}, ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
+const db = { users: {}, keys: {}, places: [], scripts: [], trials: {}, redeemed: {}, freekeys: {}, tasks: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
 // Keys and Roblox links also live in a Redis-style store (Render Key Value) so they survive redeploys.
 const store = require("./store");
 const STORE_KEY = "au:db";
@@ -101,6 +101,9 @@ function issueKey(userId) { // replaces any earlier key for this member
 const bridges = new Map(), badKeys = new Map();
 const bridgeOf = (id) => { if (!bridges.has(id)) bridges.set(id, { jobs: [], out: [], seq: 0, jobSeq: 0, seen: 0, user: "" }); return bridges.get(id); };
 const TRIAL_MS = 12 * 3600 * 1000; // the free plan: a key that works for 12 hours
+const PURCHASE_URL = process.env.PURCHASE_URL || `https://discord.com/channels/${GUILD_ID}`;
+const FK_WAIT = 15, fkSess = new Map(), fkClaims = new Map(); // free key steps: seconds to wait on each step, and progress per browser
+const ipOf = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",")[0];
 const trialOf = (id) => { const t = db.trials[id]; return t && t.expires > Date.now() ? t : null; };
 const planOf = (s) => (s.access || db.redeemed[s.id]) ? "paid" : trialOf(s.id) ? "free" : "none";
 const keyOf = (id) => db.keys[id] || trialOf(id)?.key || null;
@@ -257,22 +260,52 @@ async function handle(req, res, url) {
     return { ok: true };
   }
 
+  if (p === "/api/freekey/tasks" && m === "GET") { // free plan: the steps to finish for a key
+    const t = fkSess.get(url.searchParams.get("token") || "");
+    return { tasks: db.tasks.map(({ id, label }) => ({ id, label })), done: t ? [...t.done] : [], wait: FK_WAIT, purchase: PURCHASE_URL };
+  }
+  if (p === "/api/freekey/open" && m === "POST") {
+    const b = await readBody(req), task = db.tasks.find((x) => x.id === String(b.task));
+    if (!task) fail(404, "No such step.");
+    for (const [k, v] of fkSess) if (Date.now() - v.at > 3600000) fkSess.delete(k);
+    if (fkSess.size > 5000) fail(429, "Busy. Try again later.");
+    let tok = String(b.token || ""), t = fkSess.get(tok);
+    if (!t) { tok = token(); t = { open: {}, done: new Set(), at: Date.now() }; fkSess.set(tok, t); }
+    t.open[task.id] = Date.now();
+    return { token: tok, url: task.url, wait: FK_WAIT };
+  }
+  if (p === "/api/freekey/done" && m === "POST") {
+    const b = await readBody(req), t = fkSess.get(String(b.token || "")), id = String(b.task);
+    if (!t || !t.open[id]) fail(400, "Open the step first.");
+    const left = FK_WAIT * 1000 - (Date.now() - t.open[id]);
+    if (left > 0) fail(400, `Give it ${Math.ceil(left / 1000)} more seconds.`);
+    t.done.add(id); return { done: [...t.done] };
+  }
+  if (p === "/api/freekey/claim" && m === "POST") {
+    const b = await readBody(req), tok = String(b.token || ""), t = fkSess.get(tok), ip = ipOf(req);
+    if (!db.tasks.length) fail(400, "The free key steps are not set up yet.");
+    if (!t || !db.tasks.every((x) => t.done.has(x.id))) fail(400, "Finish every step first.");
+    const recent = (fkClaims.get(ip) || []).filter((x) => x > Date.now() - TRIAL_MS);
+    if (recent.length >= 5) fail(429, "Too many free keys from this connection. Try again later.");
+    fkClaims.set(ip, [...recent, Date.now()]); fkSess.delete(tok);
+    for (const [k, v] of Object.entries(db.freekeys)) if (v.expires < Date.now() - 86400000) delete db.freekeys[k];
+    const part = () => crypto.randomBytes(3).toString("hex").toUpperCase(), key = `AU-FREE-${part()}-${part()}`;
+    db.freekeys[key] = { expires: Date.now() + TRIAL_MS, owner: null }; save();
+    return { key, expires: db.freekeys[key].expires };
+  }
+
   const s = await session(req); // everything below needs a signed-in group member
   const admin = () => s.admin || fail(403, "Admins only.");
   if (p === "/api/me") return me(s);
-  if (p === "/api/trial" && m === "POST") { // free plan: a key that works for 12 hours
-    if (planOf(s) === "paid") fail(400, "You already have the paid plan.");
-    if (!trialOf(s.id)) {
-      const part = () => crypto.randomBytes(3).toString("hex").toUpperCase();
-      db.trials[s.id] = { key: `AU-FREE-${part()}-${part()}`, expires: Date.now() + TRIAL_MS }; save();
+  if (p === "/api/redeem" && m === "POST") { // a paid key from /generatekey, or a free 12-hour key from the Get started page
+    const key = String((await readBody(req)).key || "").trim().toUpperCase(), fk = db.freekeys[key];
+    if (db.keys[s.id] && db.keys[s.id] === key) { db.redeemed[s.id] = key; save(); return me(s); }
+    if (fk && fk.expires > Date.now() && (!fk.owner || fk.owner === s.id)) {
+      if (planOf(s) === "paid") fail(400, "You already have the paid plan.");
+      fk.owner = s.id; db.trials[s.id] = { key, expires: fk.expires }; save(); return me(s);
     }
-    return me(s);
-  }
-  if (p === "/api/redeem" && m === "POST") { // paid plan: the key an admin generated for this Discord account
-    const key = String((await readBody(req)).key || "").trim().toUpperCase();
-    if (!db.keys[s.id] || db.keys[s.id] !== key) fail(400, "That key is not valid for your Discord account.");
-    db.redeemed[s.id] = key; save();
-    return me(s);
+    fail(400, fk && fk.expires <= Date.now() ? "That free key has expired. Get a new one on the Get started page."
+      : fk ? "That key is already used by another account." : "That key is not valid.");
   }
   const plan = planOf(s);
   if (plan === "none") fail(403, "Pick a plan on the Get started page first.");
@@ -375,6 +408,16 @@ async function handle(req, res, url) {
     if (br.jobs.length >= 10) fail(429, "Too many actions waiting. Is the game connected?");
     br.jobs.push({ id: ++br.jobSeq, name: action, code: ACTIONS[action].split("__NAME__").join(name) });
     return { ok: true, online: Date.now() - br.seen < 8000 };
+  }
+  if (p === "/api/tasks") { // admin: the steps for the free key (watch, like, comment...)
+    admin();
+    if (m === "POST") {
+      const b = await readBody(req), label = String(b.label || "").trim().slice(0, 50), link = String(b.url || "").trim();
+      if (!label || !/^https:\/\/[^\s]{4,300}$/.test(link)) fail(400, "Add a name and an https link.");
+      if (db.tasks.length >= 8) fail(400, "Eight steps is the most.");
+      db.tasks.push({ id: crypto.randomBytes(4).toString("hex"), label, url: link }); save();
+    } else if (m === "DELETE") { const b = await readBody(req); db.tasks = db.tasks.filter((x) => x.id !== String(b.id)); save(); }
+    return { tasks: db.tasks };
   }
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");

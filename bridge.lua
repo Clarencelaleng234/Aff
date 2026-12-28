@@ -56,7 +56,9 @@ local realPrint = print
 ----------------------------------------------------------------
 -- THEME (same look as the AltBots / mok windows)
 ----------------------------------------------------------------
-local LOGO_IMAGE = "rbxassetid://103270930738656"
+local LOGO_IMAGE = "rbxassetid://130660434804080"
+local BANNER_IMAGE = "rbxassetid://120467831884044"
+local BANNER_H = 46
 local WIRE_IMAGE = "rbxassetid://131276017327535"
 local K = {
 	wood = Color3.fromRGB(120, 82, 42),
@@ -233,7 +235,7 @@ end
 -- WINDOW
 ----------------------------------------------------------------
 local W = math.min(300, vp.X - 16)
-local H = math.min(200, vp.Y - 16)
+local H = math.min(230, vp.Y - 16)
 
 local main = make("Frame", {
 	Name = "Window",
@@ -279,9 +281,21 @@ local hideBtn = button(bar, "-", {
 	ZIndex = 8,
 })
 
-local logFrame = make("ScrollingFrame", {
-	Size = UDim2.new(1, -8, 1, -TB - 8),
+make("ImageLabel", {
+	Name = "Banner",
+	Size = UDim2.new(1, -8, 0, BANNER_H),
 	Position = UDim2.fromOffset(4, TB + 4),
+	BackgroundColor3 = K.woodDark,
+	BackgroundTransparency = 0.2,
+	BorderSizePixel = 0,
+	Image = BANNER_IMAGE,
+	ScaleType = Enum.ScaleType.Crop,
+	ZIndex = 2,
+}, main)
+
+local logFrame = make("ScrollingFrame", {
+	Size = UDim2.new(1, -8, 1, -TB - BANNER_H - 12),
+	Position = UDim2.fromOffset(4, TB + BANNER_H + 8),
 	BackgroundColor3 = K.panel,
 	BackgroundTransparency = 0.15,
 	BorderSizePixel = 0,
@@ -325,7 +339,7 @@ local function logLine(msg, kind)
 end
 
 if KEY == "" then
-	logFrame.Size = UDim2.new(1, -8, 1, -TB - 40)
+	logFrame.Size = UDim2.new(1, -8, 1, -TB - BANNER_H - 44)
 	local keyBox = make("TextBox", {
 		Size = UDim2.new(1, -8, 0, 26),
 		Position = UDim2.new(0, 4, 1, -30),
@@ -351,7 +365,7 @@ if KEY == "" then
 				end)
 			end
 			keyBox:Destroy()
-			logFrame.Size = UDim2.new(1, -8, 1, -TB - 8)
+			logFrame.Size = UDim2.new(1, -8, 1, -TB - BANNER_H - 12)
 			logLine("key saved, connecting...", "info")
 		end
 	end)

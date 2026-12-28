@@ -277,7 +277,7 @@ body.calm *{animation:none!important;transition:none!important}
     <span class="sp"></span>
     <button class="btn sm" data-scroll="features">Features</button>
     <button class="btn sm" data-scroll="showcase">Showcase</button>
-    <button class="btn gold sm" data-dash>Get started</button>
+    <button class="btn gold sm" data-dash>Sign in</button>
   </nav>
   <div class="wrap">
     <header class="hero">
@@ -326,17 +326,27 @@ body.calm *{animation:none!important;transition:none!important}
 <!-- GET STARTED -->
 <div id="startpage" hidden>
   <div class="wrap">
-    <nav class="nav glass"><a href="#home" aria-label="AU home"><img src="logo.webp" alt="AU"></a><span class="sp"></span><a class="btn sm" href="#home">Home</a><button class="btn gold sm" id="spOpen" hidden>Dashboard</button></nav>
-    <header class="hero" style="padding-top:36px"><h1 class="gt">Get started</h1><p>Pick a plan. You sign in with Discord, then use your key.</p><p class="sub" id="spWho" hidden></p></header>
+    <nav class="nav glass"><a href="#home" aria-label="AU home"><img src="logo.webp" alt="AU"></a><span class="sp"></span><a class="btn sm" href="#home">Home</a><a class="btn gold sm" href="#signin" data-signin>Sign in</a></nav>
+    <header class="hero" style="padding-top:36px"><h1 class="gt">Get started</h1><p>Pick a plan, then sign in with your key.</p></header>
     <div class="plans">
-      <section class="card glass plan"><span class="tag" style="align-self:flex-start">Free</span><h2>Free trial</h2><p class="price">12-hour key</p>
-        <ul><li>Key system: get a key that works for 12 hours</li><li>Limited games</li><li>Limited scripts</li><li>Run the free scripts in your game</li></ul>
+      <section class="card glass plan"><span class="tag" style="align-self:flex-start">Free</span><h2>Free key</h2><p class="price">Valid for 12 hours</p>
+        <ul><li>Finish a few quick steps to get a key</li><li>Limited games</li><li>Limited scripts</li><li>Run the free scripts in your game</li></ul>
         <div class="act" id="freeAct"></div></section>
-      <section class="card glass plan lit"><span class="tag" style="align-self:flex-start">Paid</span><h2>Full access</h2><p class="price">Key from an admin</p>
-        <ul><li>All games and all scripts</li><li>Run your own scripts</li><li>Alt bot Controller and Players tab</li><li>Key that does not expire</li></ul>
-        <div class="act" id="paidAct"></div></section>
+      <section class="card glass plan lit"><span class="tag" style="align-self:flex-start">Paid</span><h2>Full access</h2><p class="price">Key that does not expire</p>
+        <ul><li>All games and all scripts</li><li>Run your own scripts</li><li>Alt bot Controller and Players tab</li></ul>
+        <div class="act"><a class="btn gold" id="buyBtn" href="#start" target="_blank" rel="noopener">Purchase</a></div></section>
     </div>
     <p id="spMsg" role="alert" class="sub" style="text-align:center;margin-top:14px;color:var(--bad)"></p>
+  </div>
+</div>
+
+<!-- SIGN IN -->
+<div id="signinpage" hidden>
+  <div class="wrap">
+    <nav class="nav glass"><a href="#home" aria-label="AU home"><img src="logo.webp" alt="AU"></a><span class="sp"></span><a class="btn sm" href="#home">Home</a><a class="btn sm" href="#start">Plans</a></nav>
+    <header class="hero" style="padding-top:36px"><h1 class="gt">Sign in</h1><p>Sign in with Discord, then enter your key. Paid keys come from an admin. Free keys come from the Get started page.</p><p class="sub" id="siWho" hidden></p></header>
+    <div class="card glass plan" style="max-width:460px;margin:0 auto"><div class="act" id="siAct"></div></div>
+    <p id="siMsg" role="alert" class="sub" style="text-align:center;margin-top:14px;color:var(--bad)"></p>
   </div>
 </div>
 
@@ -481,6 +491,9 @@ body.calm *{animation:none!important;transition:none!important}
           <div class="set"><label for="sSize">Text size<small id="sizeOut"></small></label><input type="range" id="sSize" min="12" max="18" step="0.5"></div>
           <div class="set"><label for="sAuto">Clear after Execute<small>Empties the tab once it runs</small></label><input class="sw" type="checkbox" id="sAuto"></div>
         </div>
+        <div class="card glass" id="taskCard" hidden><h2>Free key steps</h2><p class="sub">Steps people finish to get a free key, like watching, liking or commenting on your video. The links open in a new tab. They cannot be checked, so each step only unlocks after a short wait.</p>
+          <ul class="out" id="taskList"></ul>
+          <div class="bar" style="margin-top:10px"><input class="field" id="tLabel" maxlength="50" placeholder="Step name, e.g. Watch the video" aria-label="Step name"><input class="field" id="tUrl" placeholder="https:// link" aria-label="Step link"><button class="btn sm gold" id="tAdd">Add</button></div></div>
         <div class="card glass"><h2>Session</h2><button class="btn bad" id="signout">Sign out</button></div>
       </div>
     </div>
@@ -859,39 +872,81 @@ $('cGuardOff').onclick=async()=>{$('cPreset').value='bodyguards';if(await csend(
 /* access: the dashboard needs the Discord role given by /redeemkey */
 let ACCESS=false,SIGNED=false,WANT='',PLAN='none';
 function syncAuth(){
- $$('[data-dash]').forEach(b=>{b.textContent=b.classList.contains('sm')?(ACCESS?'Dashboard':'Get started'):(ACCESS?'Open dashboard':'Get started')});
+ $$('[data-dash]').forEach(b=>{b.textContent=b.classList.contains('sm')?(ACCESS?'Dashboard':'Sign in'):(ACCESS?'Open dashboard':'Get started')});
+ $$('[data-signin]').forEach(b=>{b.textContent=ACCESS?'Dashboard':'Sign in';b.href=ACCESS?'#account':'#signin'});
  $$('[data-paid]').forEach(a=>a.hidden=PLAN!=='paid');
 }
-window.auAccess=u=>{SIGNED=!!u;ACCESS=!!(u&&u.access);PLAN=(u&&u.plan)||'none';syncAuth();if(ACCESS&&WANT&&location.hash==='#start'){const w=WANT;WANT='';location.hash=w}else route();if(ACCESS)loadLibrary();spPaint()};
-window.auMsg=t=>{$('spMsg').textContent=t||''};
+window.auAccess=u=>{SIGNED=!!u;ACCESS=!!(u&&u.access);PLAN=(u&&u.plan)||'none';syncAuth();if(ACCESS&&WANT&&location.hash==='#signin'){const w=WANT;WANT='';location.hash=w}else route();if(ACCESS)loadLibrary();siPaint()};
+window.auMsg=t=>{$('spMsg').textContent=t||'';$('siMsg').textContent=t||''};
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-dash]');if(!b)return;
- location.hash=ACCESS?'account':'start';
+ location.hash=ACCESS?'account':(b.classList.contains('sm')?'signin':'start');
 });
-/* get started page */
 const left=ms=>{const m=Math.max(0,Math.round(ms/60000));return Math.floor(m/60)+'h '+m%60+'m'};
-function spPaint(){
- $('spOpen').hidden=!ACCESS;
- const w=$('spWho');w.hidden=!SIGNED||!ME;if(ME)w.textContent='Signed in as '+ME.username;
- const login='<button class="btn gold" data-sp="login">Continue with Discord</button>';
+
+/* free key steps (Get started page) */
+const FK={token:'',tasks:[],done:new Set(),open:{},wait:15,purchase:''};
+try{FK.token=localStorage.getItem('au_fk')||''}catch(e){}
+const fkSaved=()=>{try{const k=JSON.parse(localStorage.getItem('au_fkkey')||'null');return k&&k.expires>Date.now()?k:null}catch(e){return null}};
+async function fkLoad(){
+ try{const r=await api('api/freekey/tasks?token='+encodeURIComponent(FK.token));FK.tasks=r.tasks;FK.done=new Set(r.done);FK.wait=r.wait;FK.purchase=r.purchase;$('buyBtn').href=r.purchase||'#start'}catch(e){auMsg(e.message)}
+ fkPaint();
+}
+function fkPaint(){
+ const k=fkSaved();
+ if(k){$('freeAct').innerHTML='<div class="key"><code>'+esc(k.key)+'</code><button class="btn sm" data-fk="copy">Copy</button></div><span class="sub">Works for '+left(k.expires-Date.now())+'. Sign in and enter it to use it.</span><a class="btn gold" href="#signin">Sign in with this key</a>';return}
+ if(!FK.tasks.length){$('freeAct').innerHTML='<span class="sub">The free key steps have not been set up yet. Check back soon.</span>';return}
+ const rows=FK.tasks.map(t=>{
+  const done=FK.done.has(t.id),o=FK.open[t.id],s=o?Math.ceil(FK.wait-(Date.now()-o)/1000):0;
+  const btn=done?'<span class="sub">Done</span>':!o?`<button class="btn sm gold" data-fk="open" data-id="${t.id}">Open</button>`:s>0?`<button class="btn sm" disabled>Wait ${s}s</button>`:`<button class="btn sm gold" data-fk="done" data-id="${t.id}">I did it</button>`;
+  return `<div class="prow"><div class="who"><b>${esc(t.label)}</b></div>${btn}</div>`;
+ }).join('');
+ $('freeAct').innerHTML='<div class="plist">'+rows+'</div><button class="btn gold" data-fk="claim"'+(FK.tasks.every(t=>FK.done.has(t.id))?'':' disabled')+'>Get my key</button>';
+}
+setInterval(()=>{if(location.hash==='#start'&&Object.keys(FK.open).length&&!$('startpage').hidden)fkPaint()},1000);
+$('freeAct').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-fk]');if(!b)return;const a=b.dataset.fk,id=b.dataset.id;auMsg('');
+ try{
+  if(a==='copy'){const k=fkSaved();if(k)copy(k.key);return}
+  if(a==='open'){
+   const w=window.open('about:blank','_blank');
+   try{const r=await call('POST','api/freekey/open',{token:FK.token,task:id});FK.token=r.token;try{localStorage.setItem('au_fk',FK.token)}catch(x){}FK.open[id]=Date.now();FK.wait=r.wait;if(w){w.opener=null;w.location.href=r.url}else window.open(r.url,'_blank')}
+   catch(x){if(w)w.close();throw x}
+  }
+  else if(a==='done'){const r=await call('POST','api/freekey/done',{token:FK.token,task:id});FK.done=new Set(r.done)}
+  else if(a==='claim'){const r=await call('POST','api/freekey/claim',{token:FK.token});try{localStorage.setItem('au_fkkey',JSON.stringify(r))}catch(x){}FK.done=new Set();FK.open={};toast('Your free key is ready')}
+  fkPaint();
+ }catch(x){auMsg(x.message)}
+});
+
+/* sign in page: Discord + key */
+function siPaint(){
+ const w=$('siWho');w.hidden=!SIGNED||!ME;if(ME)w.textContent='Signed in as '+ME.username;
+ const login='<button class="btn gold" data-sp="login">Continue with Discord</button><span class="sub">You must be in the Discord server.</span>';
  const redeem='<input class="field" id="spKey" placeholder="Paste your AU key" autocomplete="off" aria-label="AU key"><button class="btn gold" data-sp="redeem">Activate key</button>';
  const open='<button class="btn gold" data-sp="open">Open dashboard</button>';
- if(!SIGNED){$('freeAct').innerHTML=login;$('paidAct').innerHTML=login;return}
- if(PLAN==='paid'){$('freeAct').innerHTML='<span class="sub">You already have the paid plan.</span>';$('paidAct').innerHTML='<span class="sub">Paid plan active.</span>'+open;return}
- if(PLAN==='free'&&ME){$('freeAct').innerHTML='<div class="key"><code>'+esc(ME.key||'')+'</code><button class="btn sm" data-sp="copy">Copy</button></div><span class="sub">Expires in '+left(ME.trialEnds-Date.now())+'.</span>'+open;$('paidAct').innerHTML=redeem;return}
- $('freeAct').innerHTML='<button class="btn gold" data-sp="trial">Get my 12-hour key</button>';$('paidAct').innerHTML=redeem;
+ if(!SIGNED)$('siAct').innerHTML=login;
+ else if(PLAN==='paid')$('siAct').innerHTML='<span class="sub">Paid plan active.</span>'+open;
+ else if(PLAN==='free'&&ME)$('siAct').innerHTML='<span class="sub">Free key active. It stops working in '+left(ME.trialEnds-Date.now())+'.</span>'+open+'<span class="sub">Have a paid key?</span>'+redeem;
+ else $('siAct').innerHTML=redeem+'<span class="sub">No key yet? Get one on the <a href="#start">Get started</a> page.</span>';
 }
-$('startpage').addEventListener('click',async e=>{
+$('signinpage').addEventListener('click',async e=>{
  const b=e.target.closest('[data-sp]');if(!b)return;const a=b.dataset.sp;auMsg('');
  try{
   if(a==='login'){const j=await call('POST','api/login/start',{});location.href=j.url}
   else if(a==='open')location.hash='account';
-  else if(a==='copy'&&ME)copy(ME.key);
-  else if(a==='trial'){const u=await call('POST','api/trial',{});window.auSetUser(u);window.auAccess(u);toast('Your 12-hour key is ready')}
-  else if(a==='redeem'){const u=await call('POST','api/redeem',{key:$('spKey').value});window.auSetUser(u);window.auAccess(u);toast('Paid plan active')}
+  else if(a==='redeem'){const u=await call('POST','api/redeem',{key:$('spKey').value});window.auSetUser(u);window.auAccess(u);toast(u.plan==='paid'?'Paid plan active':'Free key active')}
  }catch(x){auMsg(x.message)}
 });
-$('spOpen').onclick=()=>{location.hash='account'};
+
+/* admin: free key steps */
+async function taskLoad(){
+ if(!isAdmin())return;$('taskCard').hidden=false;
+ try{taskPaint((await api('api/tasks')).tasks)}catch(e){toast(e.message)}
+}
+$('tAdd').onclick=async()=>{try{const r=await call('POST','api/tasks',{label:$('tLabel').value,url:$('tUrl').value});$('tLabel').value=$('tUrl').value='';taskPaint(r.tasks)}catch(x){toast(x.message)}};
+$('taskList').onclick=async e=>{const b=e.target.closest('[data-tdel]');if(!b)return;try{taskPaint((await call('DELETE','api/tasks',{id:b.dataset.tdel})).tasks)}catch(x){toast(x.message)}};
+function taskPaint(list){$('taskList').innerHTML=list.map(t=>`<li class="ok">${esc(t.label)} · ${esc(t.url)} <button class="btn sm" data-tdel="${t.id}">Remove</button></li>`).join('')||'<li>No steps yet.</li>'}
 async function loadRoblox(){
  try{
   const j=await api('api/roblox');
@@ -909,10 +964,10 @@ async function loadRoblox(){
 const TITLES={account:'Account',games:'Games',executor:'Executor',controller:'Controller',players:'Players',whitelist:'Whitelist',scripthub:'Script Hub',preferences:'Settings'};
 function route(){
  let h=location.hash.slice(1);
- if(h in TITLES&&!ACCESS){WANT=h;history.replaceState(null,'',location.pathname+location.search+'#start');h='start'}
+ if(h in TITLES&&!ACCESS){WANT=h;history.replaceState(null,'',location.pathname+location.search+'#signin');h='signin'}
  if(ACCESS&&PLAN!=='paid'&&(h==='controller'||h==='players')){toast('That is part of the paid plan');history.replaceState(null,'',location.pathname+location.search+'#account');h='account'}
- const d=h in TITLES,sp=h==='start';
- $('landing').hidden=d||sp;$('dash').hidden=!d;$('startpage').hidden=!sp;if(sp)spPaint();
+ const d=h in TITLES,sp=h==='start',si=h==='signin';
+ $('landing').hidden=d||sp||si;$('dash').hidden=!d;$('startpage').hidden=!sp;$('signinpage').hidden=!si;if(sp)fkLoad();if(si)siPaint();if(h==='preferences')taskLoad();
  if(d){$$('[data-view]').forEach(v=>v.hidden=v.dataset.view!==h);$$('.side a:not(.brand):not(.back)').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));$('title').textContent=TITLES[h];if(h==='executor')paint()}
  scrollTo(0,0);
 }
@@ -963,7 +1018,7 @@ async function call(url,body){
 }
 const q=new URLSearchParams(location.search);
 if(q.has('state')){
-  history.replaceState(null,'',location.pathname+'#start');
+  history.replaceState(null,'',location.pathname+'#signin');
   if(q.has('code'))call('/api/login/verify',{code:q.get('code'),state:q.get('state')}).then(()=>location.reload()).catch(e=>{say(e.message);window.auAccess(null)});
   else{say('Sign-in was cancelled.');window.auAccess(null)}
 }else fetch('/api/me').then(r=>r.ok?r.json():Promise.reject()).then(u=>{window.auSetUser(u);window.auAccess(u)}).catch(()=>window.auAccess(null));

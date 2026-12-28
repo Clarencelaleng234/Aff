@@ -1,7 +1,8 @@
 // Sign in with Discord (OAuth 2.0), server-member whitelist, and the shared games/scripts library.
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const GUILD_ID = process.env.DISCORD_GUILD_ID || "1586301206052081818"; // your Discord server's ID
-const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832"; // members with this role are admins
+const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832";
+const ACCESS_ROLE_ID = process.env.DISCORD_ACCESS_ROLE_ID || "1586795718033547294"; // given by /redeemkey, opens the dashboard // members with this role are admins
 const DB = path.join(process.env.DATA_DIR || __dirname, "data.json");
 const source = [DB, path.join(__dirname, "seed.json")].find((f) => fs.existsSync(f));
 const db = { users: {}, keys: {}, places: [], scripts: [], ...(source && JSON.parse(fs.readFileSync(source, "utf8"))) };
@@ -51,7 +52,8 @@ async function membership(accessToken) {
   const member = await discord(`${API}/users/@me/guilds/${GUILD_ID}/member`, { headers: { authorization: `Bearer ${accessToken}` } });
   if (!member) return null;
   const admin = !!ADMIN_ROLE_ID && member.roles.includes(ADMIN_ROLE_ID);
-  return { member, admin, role: admin ? "Admin" : "Member" };
+  const access = admin || member.roles.includes(ACCESS_ROLE_ID);
+  return { member, admin, access, role: admin ? "Admin" : "Member" };
 }
 function readBody(req) {
   if (!String(req.headers["content-type"]).startsWith("application/json")) fail(415, "Send JSON.");
@@ -74,7 +76,7 @@ async function session(req) {
   if (Date.now() - s.checked > 60000) { // leaving the group or losing a rank takes effect quickly
     const found = await membership(s.accessToken);
     if (!found) { sessions.delete(sid(req)); fail(403, "You are no longer in the server."); }
-    Object.assign(s, { role: found.role, admin: found.admin, checked: Date.now() });
+    Object.assign(s, { role: found.role, admin: found.admin, access: found.access, checked: Date.now() });
   }
   return s;
 }
@@ -82,7 +84,7 @@ function me(s) {
   const u = db.users[s.id];
   return { username: s.username, displayName: u.displayName, role: s.role, admin: s.admin, discordId: s.id,
     avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${s.id}/${u.avatar}.png?size=128` : null,
-    roblox: u.roblox || null, key: db.keys[s.id] || null };
+    roblox: u.roblox || null, key: db.keys[s.id] || null, access: !!s.access };
 }
 function issueKey(userId) { // replaces any earlier key for this member
   const part = () => crypto.randomBytes(3).toString("hex").toUpperCase();
@@ -139,7 +141,7 @@ async function handle(req, res, url) {
     u.avatar = user.avatar || null;
     u.username = user.username; u.role = role; u.admin = admin; save();
     if (u.paused) fail(403, "An admin paused your access.");
-    const s = { id: user.id, username: user.username, role, admin, accessToken: access_token, checked: Date.now(), expires: Date.now() + 86400000 };
+    const s = { id: user.id, username: user.username, role, admin, access: found.access, accessToken: access_token, checked: Date.now(), expires: Date.now() + 86400000 };
     const id = token(); sessions.set(id, s);
     setCookie(req, res, "au", id, 86400);
     return me(s);
@@ -162,6 +164,17 @@ async function handle(req, res, url) {
   const s = await session(req); // everything below needs a signed-in group member
   const admin = () => s.admin || fail(403, "Admins only.");
   if (p === "/api/me") return me(s);
+  if (!s.access) fail(403, "Use /redeemkey in the Discord server with your key to unlock the dashboard.");
+  if (p === "/api/roblox") { // details for the Whitelist page
+    const r = db.users[s.id].roblox;
+    if (!r) return { linked: false };
+    const get = (url) => fetch(url, { signal: AbortSignal.timeout(8000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const [info, thumb] = await Promise.all([get(`https://users.roblox.com/v1/users/${encodeURIComponent(r.id)}`),
+      get(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${encodeURIComponent(r.id)}&size=150x150&format=Png`)]);
+    return { linked: true, id: r.id, name: info?.name || r.name, displayName: info?.displayName || r.name, created: info?.created || null,
+      description: String(info?.description || "").slice(0, 300), avatar: thumb?.data?.[0]?.imageUrl || null,
+      whitelisted: canBridge(s.id), role: s.role, hasKey: !!db.keys[s.id] };
+  }
   if (p === "/api/library") return { places: db.places, scripts: db.scripts };
   if (p === "/api/name" && m === "POST") {
     db.users[s.id].displayName = String((await readBody(req)).name || "").trim().slice(0, 20) || s.username; save(); return me(s);
@@ -230,4 +243,4 @@ async function handle(req, res, url) {
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");
 }
-module.exports = { handle, issueKey, db, save, ready };
+module.exports = { handle, issueKey, db, save, ready, ACCESS_ROLE_ID };

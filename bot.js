@@ -3,7 +3,7 @@
 //   /verifypanel           admins only: posts a "Verify" button in the channel you run it in
 // The Verify button links a member's Roblox account by checking a code placed in their Roblox About/bio.
 const crypto = require("crypto");
-const { issueKey, db, save } = require("./auth");
+const { issueKey, db, save, ACCESS_ROLE_ID } = require("./auth");
 const APP_ID = process.env.DISCORD_CLIENT_ID || "1586303060932829349";
 const GUILD_ID = process.env.DISCORD_GUILD_ID || "1586301206052081818";
 const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID || "1586756273272004832";
@@ -28,6 +28,8 @@ async function register() {
         { name: "generatekey", description: "Make a license key for a member",
           options: [{ type: 6, name: "user", description: "Who the key is for", required: true }] },
         { name: "verifypanel", description: "Post the Roblox verification button in this channel" },
+        { name: "redeemkey", description: "Redeem your license key to unlock the dashboard",
+          options: [{ type: 3, name: "key", description: "Your key, like AU-XXXXXX-XXXXXX-XXXXXX", required: true }] },
       ]) });
     console.log(res.ok ? "Slash commands registered." : `Could not register commands (${res.status}). Is the bot in the server?`);
     // Make sure Discord sends button clicks and commands to this site.
@@ -73,6 +75,16 @@ async function interactions(req, res) {
   const admin = (BigInt(member.permissions || 0) & 8n) !== 0n || (member.roles || []).includes(ADMIN_ROLE_ID);
 
   if (i.type === 2) { // slash commands
+    if (i.data.name === "redeemkey") { // anyone: only the member the key was made for can redeem it
+      const key = String(i.data.options?.[0]?.value || "").trim().toUpperCase();
+      if (!db.keys[user.id] || db.keys[user.id] !== key) return reply("That key is not valid for your account. Ask an admin to run /generatekey for you, then copy the key exactly.");
+      db.redeemed = db.redeemed || {};
+      db.redeemed[user.id] = key; save();
+      const give = await fetch(`${API}/guilds/${GUILD_ID}/members/${user.id}/roles/${ACCESS_ROLE_ID}`, { method: "PUT",
+        headers: { ...botHeaders(), "x-audit-log-reason": "Redeemed license key" } }).catch(() => null);
+      if (!give || !give.ok) return reply(`Your key is valid, but I could not give you the role (error ${give ? give.status : "none"}). Ask an admin to move my bot role above the <@&${ACCESS_ROLE_ID}> role and give me Manage Roles.`);
+      return reply(`Key redeemed. You now have <@&${ACCESS_ROLE_ID}> and can open the dashboard on the website. Sign in again if it still looks locked.`);
+    }
     if (!admin) return reply("Admins only.");
     if (i.data.name === "generatekey") {
       const userId = i.data.options[0].value;

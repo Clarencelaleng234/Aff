@@ -265,14 +265,15 @@ body.calm *{animation:none!important;transition:none!important}
     <span class="sp"></span>
     <button class="btn sm" data-scroll="features">Features</button>
     <button class="btn sm" data-scroll="showcase">Showcase</button>
-    <a class="btn gold sm" href="#account">Dashboard</a>
+    <button class="btn gold sm" data-dash>Sign in</button>
   </nav>
   <div class="wrap">
     <header class="hero">
       <img class="logo" src="logo.webp" alt="AU logo">
-      <h1 class="gt">V3 Coming Soon</h1>
-      <p>A new dark-gold interface with your editor, games, whitelist and script hub in one place.</p>
-      <div class="row"><a class="btn gold" href="#account">Open dashboard preview</a><button class="btn" data-scroll="showcase">Watch the showcase</button></div>
+      <h1 class="gt">AU V3</h1>
+      <p>Run scripts in your game from the web, command your alt bots, and keep your games and keys in one place.</p>
+      <div class="row"><button class="btn gold" data-dash>Sign in with Discord</button><button class="btn" data-scroll="showcase">Watch the showcase</button></div>
+      <p class="sub" id="authNote" hidden style="margin-top:14px"></p>
     </header>
     <div class="stage" id="stage">
       <div class="win mini">
@@ -285,13 +286,15 @@ body.calm *{animation:none!important;transition:none!important}
     </div>
 
     <section id="features">
-      <h2 class="gt">Everything in one window</h2>
+      <h2 class="gt">What Auronyx can do</h2>
       <div class="bento">
-        <a class="tile w glass lit" href="#executor"><span class="badge"><svg class="i"><use href="#s-code"/></svg></span><h3>Executor</h3><p>A tabbed editor with syntax colors, Execute, Clear, RE and R6.</p></a>
-        <a class="tile w glass lit" href="#scripthub"><span class="badge"><svg class="i"><use href="#s-hub"/></svg></span><h3>Script Hub</h3><p>Browse scripts by category and load one into the editor in a tap.</p></a>
-        <a class="tile glass lit" href="#games"><span class="badge"><svg class="i"><use href="#s-game"/></svg></span><h3>Games</h3><p>Keep your places together and search them quickly.</p></a>
-        <a class="tile glass lit" href="#whitelist"><span class="badge"><svg class="i"><use href="#s-shield"/></svg></span><h3>Whitelist</h3><p>Add users, set roles and pause access.</p></a>
-        <a class="tile glass lit" href="#account"><span class="badge"><svg class="i"><use href="#s-user"/></svg></span><h3>Account</h3><p>Your profile, key and recent activity.</p></a>
+        <div class="tile w glass lit"><span class="badge"><svg class="i"><use href="#s-code"/></svg></span><h3>Run scripts from the web</h3><p>Write or paste a script in the website editor and it runs inside your Roblox game. Whatever it prints shows up in an in-game console and back on the site.</p></div>
+        <div class="tile w glass lit"><span class="badge"><svg class="i"><use href="#s-hub"/></svg></span><h3>Script hub</h3><p>Browse scripts by category and load one into the editor in a tap.</p></div>
+        <div class="tile glass lit"><span class="badge"><svg class="i"><use href="#s-send"/></svg></span><h3>Alt bot controller</h3><p>Command your alt accounts from your phone: follow, guard, orbit, emotes and formations like halo, atom and firing squad.</p></div>
+        <div class="tile glass lit"><span class="badge"><svg class="i"><use href="#s-game"/></svg></span><h3>Game library</h3><p>Keep your places together with live player counts and open servers.</p></div>
+        <div class="tile glass lit"><span class="badge"><svg class="i"><use href="#s-shield"/></svg></span><h3>Roblox verification</h3><p>Link your Roblox account by putting a one-time code in your bio, or by running a short script in game.</p></div>
+        <div class="tile w glass lit"><span class="badge"><svg class="i"><use href="#s-user"/></svg></span><h3>Keys through Discord</h3><p>Admins hand out license keys with a bot command. Redeem yours with /redeemkey and the bot gives you the role that opens the dashboard.</p></div>
+        <div class="tile w glass lit"><span class="badge"><svg class="i"><use href="#s-gear"/></svg></span><h3>Discord sign-in</h3><p>Sign in with the Discord account that is in the server. Your access follows your role, so it updates on its own.</p></div>
       </div>
     </section>
 
@@ -301,18 +304,18 @@ body.calm *{animation:none!important;transition:none!important}
     </section>
 
     <div class="cta glass lit">
-      <h2 class="gt">V3 Coming Soon</h2>
-      <p class="sub">Try the interface preview while you wait.</p>
-      <a class="btn gold" href="#account">Open dashboard preview</a>
+      <h2 class="gt">Ready when you are</h2>
+      <p class="sub">Sign in with Discord, redeem your key with /redeemkey, and the dashboard opens.</p>
+      <button class="btn gold" data-dash>Sign in with Discord</button>
     </div>
-    <footer>AU · V3 preview. The dashboard uses example data.</footer>
+    <footer>AU V3</footer>
   </div>
 </div>
 
 <!-- DASHBOARD -->
 <div id="dash" class="dash" hidden>
   <nav class="side glass" aria-label="Dashboard">
-    <a class="brand" href="#home"><img src="logo.webp" alt="AU home"><span class="tag">V3 preview</span></a>
+    <a class="brand" href="#home"><img src="logo.webp" alt="AU home"></a>
     <a href="#account"><svg class="i"><use href="#s-user"/></svg><span>Account</span></a>
     <a href="#games"><svg class="i"><use href="#s-game"/></svg><span>Games</span></a>
     <a href="#executor"><svg class="i"><use href="#s-code"/></svg><span>Executor</span></a>
@@ -323,7 +326,7 @@ body.calm *{animation:none!important;transition:none!important}
     <a class="back" href="#home">← Back to home</a>
   </nav>
   <main class="main">
-    <div class="head"><h1 id="title" class="gt">Account</h1><span class="tag" id="dtag">Example data</span><a class="btn sm home-btn" href="#home">Home</a></div>
+    <div class="head"><h1 id="title" class="gt">Account</h1><a class="btn sm home-btn" href="#home">Home</a></div>
 
     <div class="view" data-view="account">
       <div class="card glass lit"><div class="prof"><div class="av" id="av">D</div><div><h2 style="margin:0;font-size:22px" id="uname">DemoUser</h2><div class="sub" id="udisc">Discord account</div></div></div></div>
@@ -402,9 +405,17 @@ body.calm *{animation:none!important;transition:none!important}
     </div>
 
     <div class="view" data-view="whitelist" hidden>
-      <div class="card glass lit"><h2 id="wlTitle">No Roblox account connected</h2>
-        <p class="sub" id="wlInfo"></p>
-        <button class="btn sm" id="relog" style="margin-top:14px">Sign in again</button>
+      <div class="card glass lit" id="wlCard">
+        <div class="prof"><div class="av" id="wlAv">R</div><div><h2 style="margin:0;font-size:22px" id="wlName">Roblox account</h2><div class="sub" id="wlUser"></div></div></div>
+        <p class="sub" id="wlNone" hidden>No Roblox account is linked yet. Press Verify on the verification panel in the Discord server, or add Roblox under Discord Settings, Connections.</p>
+        <dl id="wlDl" style="margin-top:16px" hidden>
+          <div><dt>Roblox ID</dt><dd id="wlId"></dd></div>
+          <div><dt>Account created</dt><dd id="wlCreated"></dd></div>
+          <div><dt>Whitelisted</dt><dd id="wlWhite"></dd></div>
+          <div><dt>Key</dt><dd id="wlKey"></dd></div>
+          <div><dt>Server role</dt><dd id="wlRole"></dd></div>
+        </dl>
+        <p class="sub" id="wlBio" style="margin-top:12px" hidden></p>
       </div>
     </div>
 
@@ -424,7 +435,7 @@ body.calm *{animation:none!important;transition:none!important}
           <div class="set"><label for="sSize">Text size<small id="sizeOut"></small></label><input type="range" id="sSize" min="12" max="18" step="0.5"></div>
           <div class="set"><label for="sAuto">Clear after Execute<small>Empties the tab once it runs</small></label><input class="sw" type="checkbox" id="sAuto"></div>
         </div>
-        <div class="card glass"><h2>Preview data</h2><p class="sub" style="margin-bottom:14px">Your changes are saved in this browser only.</p><button class="btn bad" id="reset">Reset preview</button></div>
+        <div class="card glass"><h2>Session</h2><button class="btn bad" id="signout">Sign out</button></div>
       </div>
     </div>
   </main>
@@ -470,9 +481,9 @@ const SCRIPTS=[
  {n:'Player Welcome',c:'Players',d:'Greets each player who joins.',s:'local Players = game:GetService("Players")\n\nPlayers.PlayerAdded:Connect(function(player)\n    print("Welcome, " .. player.Name)\nend)'},
  {n:'Coin Leaderboard',c:'Players',d:'Adds a Coins value to the leaderboard.',s:'local Players = game:GetService("Players")\n\nPlayers.PlayerAdded:Connect(function(player)\n    local stats = Instance.new("Folder")\n    stats.Name = "leaderstats"\n    stats.Parent = player\n\n    local coins = Instance.new("IntValue")\n    coins.Name = "Coins"\n    coins.Parent = stats\nend)'},
  {n:'Color Fade Part',c:'Building',d:'Cycles a part through colors.',s:'local part = workspace:WaitForChild("Part")\n\nlocal hue = 0\nwhile part.Parent do\n    hue = (hue + 0.01) % 1\n    part.Color = Color3.fromHSV(hue, 0.7, 1)\n    task.wait(0.05)\nend'}];
-const KEY='au-v3-preview';
+const KEY='au-v3';
 const fresh=()=>({name:'DemoUser',blur:28,calm:false,size:13.5,auto:false,tab:0,target:'',places:[],
- tabs:[{n:'Script 1',s:'print("V3 coming soon")'}],
+ tabs:[{n:'Script 1',s:'print("Hello from AU")'}],
  wl:[{n:'ExampleAdmin',r:'Admin',on:true},{n:'ExampleMember',r:'Member',on:true},{n:'ExamplePaused',r:'Premium',on:false}]});
 let st=fresh();
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tabs)&&s.tabs.length&&Array.isArray(s.wl))st=Object.assign(fresh(),s)}catch(e){}
@@ -511,7 +522,7 @@ async function post(path,body){
 $('run').onclick=async()=>{
  const t=st.tabs[st.tab];if(!t.s.trim()){toast('Type a script first');return}
  const lines=t.s.split('\n').length;
- if(!LIVE){log('console',`${t.n}: ${lines} line${lines>1?'s':''} received. Preview only, so nothing ran in a game.`);note(`Pressed Execute on ${t.n}`);toast('Preview only: not connected to a game');return}
+ if(!LIVE){toast('Open the website from its server to run scripts');return}
  try{
   const j=await post('api/exec',{name:t.n,code:t.s});
   log('console',`${t.n}: sent (${lines} line${lines>1?'s':''}).`+(j.online?'':' Your game is not connected yet, it will run when it connects.'));
@@ -536,7 +547,7 @@ $('clr').onclick=()=>{st.tabs[st.tab].s='';tabs();save();log('console','Editor c
 $('newtab').onclick=()=>{let i=1;while(st.tabs.some(t=>t.n==='Script '+i))i++;addTab('Script '+i,'')};
 $('closeb').onclick=()=>{if(st.tabs.length===1){toast('This is the only tab. Use Clear to empty it.');return}st.tabs.splice(st.tab,1);st.tab--;tabs();save()};
 $('minb').onclick=()=>{const m=$('win').classList.toggle('min');$('minb').textContent=m?'▢':'−';$('minb').setAttribute('aria-label',m?'Restore editor':'Minimize editor')};
-for(const [id,l] of [['re','RE'],['r6','R6']])$(id).onclick=()=>{log('console',`${l} pressed. Preview only.`);toast(`${l} pressed (preview)`)};
+for(const [id,l] of [['re','RE'],['r6','R6']])$(id).onclick=()=>toast(`${l} is not available yet`);
 
 /* games + servers */
 const LIVE=window.AU_LIVE===true;
@@ -692,11 +703,10 @@ window.auSetUser=u=>{
  if(u.avatar){const i=new Image();i.alt='';i.src=u.avatar;i.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';$('av').replaceChildren(i)}
  $('dsc').textContent=u.username;$('rblx').textContent=u.roblox?u.roblox.name:'Not linked';
  $('cW').textContent=u.key?'Yes':'No';$('keyNote').textContent=u.key?'Keep your key private.':'Ask an admin to generate your key in Discord.';
- $('wlTitle').textContent=u.roblox?'Your Roblox account is connected':'No Roblox account connected';
- $('wlInfo').textContent=u.roblox?u.roblox.name+' (ID '+u.roblox.id+') · '+(u.key?'Whitelisted':'Not whitelisted yet'):'In Discord, open Settings, then Connections, add Roblox, and sign in here again.';
  keyText();
+ if(u.access)loadRoblox();
 };
-$('relog').onclick=()=>fetch('/api/logout',{method:'POST'}).then(()=>location.reload());
+$('signout').onclick=()=>fetch('/api/logout',{method:'POST'}).then(()=>location.reload());
 function counts(){$('cG').textContent=LIST.length;$('cS').textContent=SCRIPTS.length}
 
 /* account */
@@ -713,11 +723,7 @@ function apply(){
 function fill(){$('sBlur').value=st.blur;$('sCalm').checked=st.calm;$('sSize').value=st.size;$('sAuto').checked=st.auto}
 for(const [id,k] of [['sBlur','blur'],['sCalm','calm'],['sSize','size'],['sAuto','auto']])
  $(id).addEventListener('input',e=>{const t=e.target;st[k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;apply();save()});
-let armR=false;
-$('reset').onclick=()=>{
- if(!armR){armR=true;$('reset').textContent='Confirm reset';setTimeout(()=>{armR=false;$('reset').textContent='Reset preview'},3500);return}
- armR=false;$('reset').textContent='Reset preview';st=fresh();save();open=null;if(LIVE){LIST=[]}games();fill();apply();tabs();$('console').innerHTML='';toast('Preview reset');
-};
+
 
 
 /* controller: talks to your alt-bot relay through this site */
@@ -780,12 +786,41 @@ $('cFormOff').onclick=()=>csend('form',cForm(false),'');
 $('cGuardOn').onclick=async()=>{$('cPreset').value='bodyguards';if(await csend('form',cForm(true),'')){await csend('autoguns','on','');await csend('defend','on','')}};
 $('cGuardOff').onclick=async()=>{$('cPreset').value='bodyguards';if(await csend('form',cForm(false),'')){await csend('autoguns','off','');await csend('defend','off','')}};
 
+
+/* access: the dashboard needs the Discord role given by /redeemkey */
+let ACCESS=false,SIGNED=false,WANT='';
+function syncAuth(){
+ const note=$('authNote'),label=ACCESS?'Dashboard':SIGNED?'Locked':'Sign in';
+ $$('[data-dash]').forEach(b=>{b.textContent=b.classList.contains('sm')?label:(ACCESS?'Open dashboard':SIGNED?'Dashboard locked':'Sign in with Discord')});
+ if(SIGNED&&!ACCESS){note.hidden=false;note.textContent='You are signed in. Run /redeemkey in the Discord server with your key to unlock the dashboard, then reload this page.'}
+ else note.hidden=true;
+}
+window.auAccess=u=>{SIGNED=!!u;ACCESS=!!(u&&u.access);syncAuth();if(ACCESS&&WANT&&location.hash==='#home'){location.hash=WANT}else route();if(ACCESS)loadLive()};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-dash]');if(!b)return;
+ if(ACCESS)location.hash='account';else if(SIGNED){syncAuth();toast('Run /redeemkey in Discord to unlock the dashboard')}else window.auShowGate();
+});
+async function loadRoblox(){
+ try{
+  const j=await api('api/roblox');
+  $('wlNone').hidden=j.linked;$('wlDl').hidden=!j.linked;
+  if(!j.linked){$('wlName').textContent='No Roblox account';$('wlUser').textContent='';return}
+  $('wlName').textContent=j.displayName;$('wlUser').textContent='@'+j.name;
+  if(j.avatar){const i=new Image();i.alt='';i.src=j.avatar;i.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';$('wlAv').replaceChildren(i)}
+  $('wlId').textContent=j.id;$('wlCreated').textContent=j.created?new Date(j.created).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Unknown';
+  $('wlWhite').textContent=j.whitelisted?'Yes':'No';$('wlKey').textContent=j.hasKey?'Issued':'Not issued yet';$('wlRole').textContent=j.role;
+  $('wlBio').hidden=!j.description;$('wlBio').textContent=j.description?'Bio: '+j.description:'';
+ }catch(e){}
+}
+
 /* routing */
 const TITLES={account:'Account',games:'Games',executor:'Executor',controller:'Controller',whitelist:'Whitelist',scripthub:'Script Hub',preferences:'Settings'};
 function route(){
- const h=location.hash.slice(1),d=h in TITLES;
+ let h=location.hash.slice(1);
+ if(h in TITLES&&!ACCESS){WANT=h;history.replaceState(null,'',location.pathname+location.search+'#home');h='home'}
+ const d=h in TITLES;
  $('landing').hidden=d;$('dash').hidden=!d;
- if(d){$$('[data-view]').forEach(v=>v.hidden=v.dataset.view!==h);$$('.side a:not(.brand):not(.back)').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));$('title').textContent=TITLES[h];$('dtag').textContent=LIVE&&h==='games'?'Live data':'Example data';$('dtag').hidden=h==='account'||h==='whitelist';if(h==='executor')paint()}
+ if(d){$$('[data-view]').forEach(v=>v.hidden=v.dataset.view!==h);$$('.side a:not(.brand):not(.back)').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));$('title').textContent=TITLES[h];if(h==='executor')paint()}
  scrollTo(0,0);
 }
 addEventListener('hashchange',route);
@@ -798,17 +833,17 @@ addEventListener('pointermove',e=>{
  if(!st.calm&&e.pointerType==='mouse'){const s=$('stage');s.style.setProperty('--ry',((e.clientX/innerWidth-.5)*22)+'deg');s.style.setProperty('--rx',((.5-e.clientY/innerHeight)*12)+'deg')}
 });
 /* hero typing */
-const line='print("V3 coming soon")';let k=matchMedia('(prefers-reduced-motion: reduce)').matches?line.length:6;
+const line='print("Hello from AU")';let k=matchMedia('(prefers-reduced-motion: reduce)').matches?line.length:6;
 (function type(){$('typed').innerHTML=hl(line.slice(0,k));if(k<line.length){k++;setTimeout(type,110)}})();
 
-fill();apply();tabs();games();hub();note('Opened the V3 preview');log('console','Ready. This editor is a preview and is not connected to a game.');route();loadLive();
+fill();apply();tabs();games();hub();route();loadLive();
 })();
 </script>
 
-<div id="au-gate" style="position:fixed;inset:0;z-index:2147483647;background:#0b0907;display:flex;align-items:center;justify-content:center;padding:24px;font-family:inherit">
+<div id="au-gate" style="position:fixed;inset:0;z-index:2147483647;background:rgba(11,9,7,.88);display:none;align-items:center;justify-content:center;padding:24px;font-family:inherit">
 <div style="width:100%;max-width:340px;background:#27201a;border:1px solid #4a3f30;border-radius:22px;padding:22px;color:#f6eee0">
 <h2 style="margin:0 0 6px;font-size:20px">Sign in with Discord</h2>
-<p style="margin:0 0 18px;color:#a99f90">Server members only.</p>
+<p style="margin:0 0 18px;color:#a99f90">Server members only. Tap outside this box to close it.</p>
 <button id="au-btn" style="width:100%;padding:14px;border:0;border-radius:40px;background:linear-gradient(#ffe6ac,#dfa94c);color:#241a08;font-weight:700;font-size:16px">Continue with Discord</button>
 <p id="au-msg" style="margin:12px 0 0;color:#ffb4a0"></p>
 </div></div>
@@ -821,13 +856,15 @@ async function call(url,body){
   if(!r.ok)throw new Error(j.error||'Something went wrong.');
   return j;
 }
+window.auShowGate=()=>{el('au-gate').style.display='flex'};
+el('au-gate').onclick=e=>{if(e.target===el('au-gate'))el('au-gate').style.display='none'};
 el('au-btn').onclick=()=>call('/api/login/start',{}).then(j=>location.href=j.url).catch(e=>say(e.message));
 const q=new URLSearchParams(location.search);
 if(q.has('state')){
   history.replaceState(null,'',location.pathname);
   if(q.has('code'))call('/api/login/verify',{code:q.get('code'),state:q.get('state')}).then(()=>location.reload()).catch(e=>say(e.message));
-  else say('Sign-in was cancelled.');
-}else call('/api/me').then(u=>{window.auSetUser(u);el('au-gate').remove()}).catch(()=>{});
+  else{say('Sign-in was cancelled.');window.auShowGate()}
+}else call('/api/me').then(u=>{window.auSetUser(u);window.auAccess(u)}).catch(()=>window.auAccess(null));
 })();
 </script>
 </body>

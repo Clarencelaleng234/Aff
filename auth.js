@@ -120,6 +120,7 @@ async function universeOf(placeId) {
   } catch {}
   return null;
 }
+const isPrisonLife = (place, universe) => String(place) === "155615604" || String(universe) === "73885730"; // arrest only exists there
 const NOT_SUPPORTED = "This game is not currently supported by Auronyx.";
 async function gameCheck(id, place, universe) { // is the game the script runs in one of the added games for this user's plan?
   const u = db.users[id] || {}, paid = !!(u.admin || u.access || db.redeemed[id] || db.keys[id]); // a key from /generatekey is the paid key
@@ -152,7 +153,8 @@ if t and t.Character and me.Character then me.Character:PivotTo(t.Character:GetP
 if h then workspace.CurrentCamera.CameraSubject=h;print("viewing "..t.Name) else print("player not found") end`,
   unview: String.raw`local h=game:GetService("Players").LocalPlayer.Character and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 if h then workspace.CurrentCamera.CameraSubject=h;print("camera back to you") end`,
-  arrest: String.raw`local Players,RS,Teams=game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("Teams")
+  arrest: String.raw`if game.PlaceId~=155615604 and game.GameId~=73885730 then print("arrest only works in Prison Life") return end
+local Players,RS,Teams=game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("Teams")
 local lp=Players.LocalPlayer;local target=Players:FindFirstChild("__NAME__")
 local function hrp() local c=lp.Character return c and c:FindFirstChild("HumanoidRootPart") end
 local function ff(c) return c and c:FindFirstChild("ForceField")~=nil end
@@ -240,7 +242,7 @@ async function handle(req, res, url) {
   if (p === "/api/bridge/poll" && m === "POST") { // from the game
     const b = await readBody(req), id = bridgeOwner(req, b), br = bridgeOf(id);
     br.seen = Date.now(); br.user = String(b.user || "").slice(0, 40);
-    const g = await gameCheck(id, b.place, b.universe); br.supported = g.ok;
+    const g = await gameCheck(id, b.place, b.universe); br.supported = g.ok; br.prison = isPrisonLife(b.place, b.universe);
     if (!g.ok) return { jobs: [], supported: false, reason: g.reason }; // nothing runs in a game that was not added
     const jobs = br.jobs; br.jobs = []; return { jobs, supported: true };
   }
@@ -401,13 +403,14 @@ async function handle(req, res, url) {
   }
   if (p === "/api/players") { // website: the live player list from the game
     const br = bridgeOf(s.id), fresh = Date.now() - (br.playersAt || 0) < 15000;
-    return { online: Date.now() - br.seen < 8000, players: fresh ? br.players || [] : [] };
+    return { online: Date.now() - br.seen < 8000, players: fresh ? br.players || [] : [], prison: !!br.prison };
   }
   if (p === "/api/act" && m === "POST") { // website -> game: a fixed set of actions on one player
     if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
     const b = await readBody(req), name = String(b.name || ""), action = String(b.action || ""), br = bridgeOf(s.id);
     if (!/^\w{3,20}$/.test(name)) fail(400, "Bad player name.");
     if (!ACTIONS[action]) fail(400, "Unknown action.");
+    if (action === "arrest" && !br.prison) fail(409, "Arrest only works in Prison Life.");
     if (br.jobs.length >= 10) fail(429, "Too many actions waiting. Is the game connected?");
     br.jobs.push({ id: ++br.jobSeq, name: action, code: ACTIONS[action].split("__NAME__").join(name) });
     return { ok: true, online: Date.now() - br.seen < 8000 };

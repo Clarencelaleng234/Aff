@@ -974,12 +974,12 @@ function route(){
 
 /* players tab */
 const plog=(m,k)=>log('pLog',(k==='err'?'[error] ':'')+m);
-let PL=[],plTimer=0;
+let PL=[],plTimer=0,PRISON=false;
 function plPaint(){
- $('pList').innerHTML=PL.map(p=>`<div class="prow" data-n="${esc(p.name)}"><div class="who"><b>${esc(p.display)}</b><span>@${esc(p.name)}${p.team?' · '+esc(p.team):''} · ${p.hp} hp</span></div><button class="btn sm" data-a="view">View</button><button class="btn sm" data-a="goto">Goto</button><button class="btn sm" data-a="arrest">Arrest</button></div>`).join('')||'<span class="sub">No players yet.</span>';
+ $('pList').innerHTML=PL.map(p=>`<div class="prow" data-n="${esc(p.name)}"><div class="who"><b>${esc(p.display)}</b><span>@${esc(p.name)}${p.team?' · '+esc(p.team):''} · ${p.hp} hp</span></div><button class="btn sm" data-a="view">View</button><button class="btn sm" data-a="goto">Goto</button>${PRISON?'<button class="btn sm" data-a="arrest">Arrest</button>':''}</div>`).join('')||'<span class="sub">No players yet.</span>';
 }
 async function plLoad(){
- try{const r=await api('api/players');PL=r.players||[];$('pStat').textContent=r.online?PL.length+' in server':'game not connected';plPaint()}catch(e){$('pStat').textContent=e.message}
+ try{const r=await api('api/players');PL=r.players||[];PRISON=!!r.prison;$('pStat').textContent=r.online?PL.length+' in server':'game not connected';plPaint()}catch(e){$('pStat').textContent=e.message}
 }
 $('pList').onclick=async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const n=b.closest('.prow').dataset.n,a=b.dataset.a;

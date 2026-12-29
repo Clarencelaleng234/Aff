@@ -85,6 +85,7 @@ async function session(req) {
 }
 function me(s) {
   const u = db.users[s.id];
+  if (s.access && !db.keys[s.id]) issueKey(s.id); // members with the whitelist role get their paid key automatically
   return { username: s.username, displayName: u.displayName, role: s.role, admin: s.admin, discordId: s.id,
     avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${s.id}/${u.avatar}.png?size=128` : null,
     roblox: u.roblox || null, key: planOf(s) === "free" ? trialOf(s.id).key : keyOf(s.id), plan: planOf(s), access: planOf(s) !== "none", trialEnds: trialOf(s.id)?.expires || null };

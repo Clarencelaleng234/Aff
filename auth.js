@@ -103,6 +103,9 @@ const bridgeOf = (id) => { if (!bridges.has(id)) bridges.set(id, { jobs: [], out
 const TRIAL_MS = 12 * 3600 * 1000; // the free plan: a key that works for 12 hours
 const PURCHASE_URL = process.env.PURCHASE_URL || `https://discord.com/channels/${GUILD_ID}`;
 const FK_WAIT = 15, fkSess = new Map(), fkClaims = new Map(); // free key steps: seconds to wait on each step, and progress per browser
+const SITE_HOSTS = (process.env.SITE_HOSTS || "auronyxbeta.onrender.com,auronyx.pages.dev").toLowerCase().split(",").map((x) => x.trim());
+const siteHost = (req) => { const h = String(req.headers["x-forwarded-host"] || req.headers.host || "").toLowerCase(); return SITE_HOSTS.includes(h) ? h : null; };
+const redirectFor = (req) => (siteHost(req) ? `https://${siteHost(req)}/` : REDIRECT_URI); // the site can be reached on more than one address
 const ipOf = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",")[0];
 const trialOf = (id) => { const t = db.trials[id]; return t && t.expires > Date.now() ? t : null; };
 const planOf = (s) => (s.access || db.redeemed[s.id]) ? "paid" : trialOf(s.id) ? "free" : "none";
@@ -205,7 +208,7 @@ async function handle(req, res, url) {
     for (const [k, v] of pending) if (v.expires < Date.now()) pending.delete(k);
     pending.set(state, { expires: Date.now() + 600000 });
     setCookie(req, res, "rs", state, 600); // ties this sign-in to this browser
-    const query = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT_URI,
+    const query = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: redirectFor(req),
       scope: "identify guilds.members.read connections", response_type: "code", state });
     return { url: `https://discord.com/oauth2/authorize?${query}` };
   }
@@ -214,7 +217,7 @@ async function handle(req, res, url) {
     if (!t || t.expires < Date.now() || state !== cookie(req, "rs")) fail(400, "That sign-in expired. Start again.");
     pending.delete(state); // one use only
     const { access_token } = await discord(`${API}/oauth2/token`, { method: "POST",
-      body: new URLSearchParams({ grant_type: "authorization_code", code: String(code), redirect_uri: REDIRECT_URI,
+      body: new URLSearchParams({ grant_type: "authorization_code", code: String(code), redirect_uri: redirectFor(req),
         client_id: CLIENT_ID, client_secret: CLIENT_SECRET }) });
     const found = await membership(access_token);
     if (!found) fail(403, "Not whitelisted. Join the Discord server first, then try again.");
@@ -422,4 +425,4 @@ async function handle(req, res, url) {
   if (p === "/api/game" || p === "/api/servers") return null; // signed in, let server.js answer
   fail(404, "Not found.");
 }
-module.exports = { handle, issueKey, db, save, ready, ACCESS_ROLE_ID };
+module.exports = { siteHost, handle, issueKey, db, save, ready, ACCESS_ROLE_ID };

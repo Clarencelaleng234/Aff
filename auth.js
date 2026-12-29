@@ -403,7 +403,8 @@ async function handle(req, res, url) {
   }
   if (p === "/api/players") { // website: the live player list from the game
     const br = bridgeOf(s.id), fresh = Date.now() - (br.playersAt || 0) < 15000;
-    return { online: Date.now() - br.seen < 8000, players: fresh ? br.players || [] : [], prison: !!br.prison };
+    const online = Date.now() - br.seen < 8000;
+    return { online, players: fresh ? br.players || [] : [], prison: online && !!br.prison }; // the Arrest button only shows while you are in Prison Life
   }
   if (p === "/api/act" && m === "POST") { // website -> game: a fixed set of actions on one player
     if (!canBridge(s.id)) fail(403, "Link Roblox in Discord and get your key first.");
